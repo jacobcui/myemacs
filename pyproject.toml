@@ -1,0 +1,11 @@
+[project]
+name = "emacs"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ripgrep>=14.1.0",
+]
