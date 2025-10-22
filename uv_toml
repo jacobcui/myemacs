@@ -1,0 +1,49 @@
+# UV Configuration for Spacemacs Development Environment
+# This file contains all the tools and configurations needed to replicate
+# the Spacemacs development environment on another machine
+
+[tool.uv]
+# Global tools that should be installed for Spacemacs development
+tools = [
+    "python-lsp-server",  # For pylsp (Python LSP server)
+    "ruff",               # For Python linting and formatting
+    "semgrep",            # For static analysis
+    "typescript-language-server",  # For TypeScript/JavaScript LSP
+    "vscode-html-language-server", # For HTML LSP
+    "vscode-css-language-server",  # For CSS LSP
+    "vscode-json-language-server", # For JSON LSP
+]
+
+# Python version constraint
+python = ">=3.13"
+
+# Additional development tools that might be useful
+[tool.uv.sources]
+# You can add specific versions or sources here if needed
+
+# Development dependencies for Spacemacs Python development
+[tool.uv.dev-dependencies]
+# Python development tools
+black = ">=24.0.0"
+isort = ">=5.13.0"
+mypy = ">=1.8.0"
+pytest = ">=8.0.0"
+pytest-cov = ">=4.0.0"
+pytest-asyncio = ">=0.23.0"
+
+# Jupyter/IPython tools for notebook support
+jupyter = ">=1.0.0"
+ipython = ">=8.0.0"
+notebook = ">=7.0.0"
+
+# Additional linting and formatting tools
+flake8 = ">=7.0.0"
+pylint = ">=3.0.0"
+autopep8 = ">=2.0.0"
+
+# Documentation tools
+sphinx = ">=7.0.0"
+sphinx-rtd-theme = ">=2.0.0"
+
+# Type checking and analysis
+pyright = ">=1.1.0"
