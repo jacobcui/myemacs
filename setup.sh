@@ -56,13 +56,21 @@ fi
 
 # ── spacemacs config ─────────────────────────────────────────────
 SPACEMACS="$HOME/.spacemacs"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_SPACEMACS="$SCRIPT_DIR/.spacemacs"
 
-if [ ! -f "$SPACEMACS" ]; then
-    echo "No ~/.spacemacs found. Run Spacemacs once to generate it, then re-run this script."
-    exit 1
+# if repo has a .spacemacs, use it as the source of truth
+if [ -f "$REPO_SPACEMACS" ]; then
+    echo "==> Installing .spacemacs from repo..."
+    cp "$REPO_SPACEMACS" "$SPACEMACS"
+    echo "    [done] copied to $SPACEMACS"
+else
+    if [ ! -f "$SPACEMACS" ]; then
+        echo "No ~/.spacemacs found. Run Spacemacs once to generate it, then re-run this script."
+        exit 1
+    fi
+    echo "==> Patching $SPACEMACS..."
 fi
-
-echo "==> Patching $SPACEMACS..."
 
 # replace a spacemacs var value if not already set to target
 setval() {

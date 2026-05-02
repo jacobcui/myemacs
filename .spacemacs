@@ -32,30 +32,31 @@ This function should only modify configuration layer settings."
 
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
-   '(yaml
-     python
+   '(typescript
      javascript
+     vue
+     yaml
+     python
      ;; ----------------------------------------------------------------
      ;; Example of useful layers you may want to use right away.
      ;; Uncomment some layer names and press `SPC f e R' (Vim style) or
      ;; `M-m f e R' (Emacs style) to install them.
      ;; ----------------------------------------------------------------
-     auto-completion
-     better-defaults
+     ;; auto-completion
+     ;; better-defaults
      emacs-lisp
      git
      helm
      lsp
-     markdown
+     ;; markdown
      multiple-cursors
-     org
-     (shell :variables
-            shell-default-height 30
-            shell-default-position 'bottom)
-     spell-checking
-     syntax-checking
-     version-control
-     ipython-notebook
+     ;; org
+     ;; (shell :variables
+     ;;        shell-default-height 30
+     ;;        shell-default-position 'bottom)
+     ;; spell-checking
+     ;; syntax-checking
+     ;; version-control
      treemacs)
 
 
@@ -67,16 +68,13 @@ This function should only modify configuration layer settings."
    ;; `dotspacemacs/user-config'. To use a local version of a package, use the
    ;; `:location' property: '(your-package :location "~/path/to/your-package/")
    ;; Also include the dependencies as they will not be resolved automatically.
-   dotspacemacs-additional-packages '(
-                                      ein
-                                      company
-                                      )
+   dotspacemacs-additional-packages '()
 
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()
 
    ;; A list of packages that will not be installed and loaded.
-   dotspacemacs-excluded-packages '()
+   dotspacemacs-excluded-packages '(code-review)
 
    ;; Defines the behaviour of Spacemacs when installing packages.
    ;; Possible values are `used-only', `used-but-keep-unused' and `all'.
@@ -85,7 +83,7 @@ This function should only modify configuration layer settings."
    ;; installs only the used packages but won't delete unused ones. `all'
    ;; installs *all* packages supported by Spacemacs and never uninstalls them.
    ;; (default is `used-only')
-   dotspacemacs-install-packages 'used-but-keep-unused))
+   dotspacemacs-install-packages 'used-only))
 
 (defun dotspacemacs/init ()
   "Initialization:
@@ -140,7 +138,7 @@ It should only modify the values of Spacemacs settings."
    ;; with `:variables' keyword (similar to layers). Check the editing styles
    ;; section of the documentation for details on available variables.
    ;; (default 'vim)
-   dotspacemacs-editing-style 'hybrid
+   dotspacemacs-editing-style 'vim
 
    ;; If non-nil show the version string in the Spacemacs buffer. It will
    ;; appear as (spacemacs version)@(emacs version)
@@ -225,7 +223,7 @@ It should only modify the values of Spacemacs settings."
    ;; refer to the DOCUMENTATION.org for more info on how to create your own
    ;; spaceline theme. Value can be a symbol or list with additional properties.
    ;; (default '(spacemacs :separator wave :separator-scale 1.5))
-   dotspacemacs-mode-line-theme '(spacemacs :separator wave :separator-scale 1.5)
+   dotspacemacs-mode-line-theme 'doom
 
    ;; If non-nil the cursor color matches the state color in GUI Emacs.
    ;; (default t)
@@ -237,7 +235,7 @@ It should only modify the values of Spacemacs settings."
    ;; a non-negative integer (pixel size), or a floating-point (point size).
    ;; Point size is recommended, because it's device independent. (default 10.0)
    dotspacemacs-default-font '("Source Code Pro"
-                               :size 10.0
+                               :size 14.0
                                :weight normal
                                :width normal)
 
@@ -285,7 +283,7 @@ It should only modify the values of Spacemacs settings."
 
    ;; If non-nil then the last auto saved layouts are resumed automatically upon
    ;; start. (default nil)
-   dotspacemacs-auto-resume-layouts nil
+   dotspacemacs-auto-resume-layouts t
 
    ;; If non-nil, auto-generate layout name when creating new layouts. Only has
    ;; effect when using the "jump to layout by number" commands. (default nil)
@@ -330,6 +328,14 @@ It should only modify the values of Spacemacs settings."
    ;; displays the buffer in a same-purpose window even if the buffer can be
    ;; displayed in the current window. (default nil)
    dotspacemacs-switch-to-buffer-prefers-purpose nil
+
+   ;; Make consecutive tab key presses after commands such as
+   ;; `spacemacs/alternate-buffer' (SPC TAB) cycle through previous
+   ;; buffers/windows/etc. Please see the option's docstring for more information.
+   ;; Set the option to t in order to enable cycling for all current and
+   ;; future cycling commands. Alternatively, choose a subset of the currently
+   ;; supported commands: '(alternate-buffer alternate-window). (default nil)
+   dotspacemacs-enable-cycling nil
 
    ;; Whether side windows (such as those created by treemacs or neotree)
    ;; are kept or minimized by `spacemacs/toggle-maximize-window' (SPC w m).
@@ -450,7 +456,7 @@ It should only modify the values of Spacemacs settings."
 
    ;; If non-nil, start an Emacs server if one is not already running.
    ;; (default nil)
-   dotspacemacs-enable-server nil
+   dotspacemacs-enable-server t
 
    ;; Set the emacs server socket location.
    ;; If nil, uses whatever the Emacs default is, otherwise a directory path
@@ -464,16 +470,15 @@ It should only modify the values of Spacemacs settings."
    dotspacemacs-persistent-server nil
 
    ;; List of search tool executable names. Spacemacs uses the first installed
-   ;; tool of the list. Supported tools are `rg', `ag', `pt', `ack' and `grep'.
-   ;; (default '("rg" "ag" "pt" "ack" "grep"))
-   dotspacemacs-search-tools '("rg" "ag" "pt" "ack" "grep")
+   ;; tool of the list. Supported tools are `rg', `ag', `ack' and `grep'.
+   ;; (default '("rg" "ag" "ack" "grep"))
+   dotspacemacs-search-tools '("rg" "ag" "ack" "grep")
 
    ;; The backend used for undo/redo functionality. Possible values are
-   ;; `undo-fu', `undo-redo' and `undo-tree' see also `evil-undo-system'.
+   ;; `undo-redo', `undo-fu' and `undo-tree' see also `evil-undo-system'.
    ;; Note that saved undo history does not get transferred when changing
-   ;; your undo system. The default is currently `undo-fu' as `undo-tree'
-   ;; is not maintained anymore and `undo-redo' is very basic."
-   dotspacemacs-undo-system 'undo-fu
+   ;; your undo system from or to undo-tree. (default `undo-redo')
+   dotspacemacs-undo-system 'undo-redo
 
    ;; Format specification for setting the frame title.
    ;; %a - the `abbreviated-file-name', or `buffer-name'
@@ -547,15 +552,7 @@ It should only modify the values of Spacemacs settings."
    dotspacemacs-home-shorten-agenda-source nil
 
    ;; If non-nil then byte-compile some of Spacemacs files.
-   dotspacemacs-byte-compile nil)
-
-  (setq package-archives
-        '(("melpa-stable" . "https://stable.melpa.org/packages/")
-          ("gnu"    . "https://elpa.gnu.org/packages/")
-          ;;          ("melpa"  . "https://melpa.org/packages/")
-          ("org"    . "https://orgmode.org/elpa/")))
-
-  )
+   dotspacemacs-byte-compile nil))
 
 (defun dotspacemacs/user-env ()
   "Environment variables setup.
@@ -572,16 +569,10 @@ This function is called immediately after `dotspacemacs/init', before layer
 configuration.
 It is mostly for variables that should be set before packages are loaded.
 If you are unsure, try setting them in `dotspacemacs/user-config' first."
-
-  (add-to-list 'load-path "~/.emacs.d/elpa/30.1/develop/polymode-0.2.2/")
-
-  ;;  (require 'gptai)
-  ;; set standard configurations
-  ;;(setq gptai-model "gpt-5")
-  ;;(setq gptai-api-key "sk-svcacct-mLEx-F5B1ptSA-6U85ZARkn6UytP38PqZRfi9kruBsLh1mYvnZGe4h5CVvVLyPiEgpf3_T3BlbkFJNtmZA9XHSIvNvJqxFS4l83C-8WjiU7ffhNAbNuo-sUBp1nSlmZh96onncjC6ZA2Wr20AA")
-  ;; set keybindings optionally
-  ;;(global-set-key (kbd "C-c o") 'gptai-send-query)
-
+  ;; Load built-in Org early to prevent version mismatch with Spacemacs Org
+  (require 'org)
+  ;; Suppress cl/lib deprecation warnings from older packages
+  (setq byte-compile-warnings '(not cl-functions))
   )
 
 (defun dotspacemacs/user-config ()
@@ -590,54 +581,17 @@ This function is called at the very end of Spacemacs startup, after layer
 configuration.
 Put your configuration code here, except for variables that should be set
 before packages are loaded."
-  (global-company-mode t)
+  (setq mac-command-modifier 'control)
 
-  ;; Load EIN explicitly
-  (require 'ein)
-  ;; ;; Optional: Set Jupyter path if needed
-  ;; (setq ein:jupyter-default-server-command "jupyter")
-  ;;
-  ;; Fix missing spacemacs//ein-setup-company
-  (unless (functionp 'spacemacs//ein-setup-company)
-    (defun spacemacs//ein-setup-company ()
-      "Manual setup for EIN + company-mode integration."
-      (when (and (configuration-layer/layer-used-p 'company)
-                 (boundp 'ein:notebook-mode-map))
-        (company-mode)
-        (setq-local company-backends '(ein:company-backend-kernel)))))
-  (setq chatgpt-shell-openai-key "sk-svcacct-mLEx-F5B1ptSA-6U85ZARkn6UytP38PqZRfi9kruBsLh1mYvnZGe4h5CVvVLyPiEgpf3_T3BlbkFJNtmZA9XHSIvNvJqxFS4l83C-8WjiU7ffhNAbNuo-sUBp1nSlmZh96onncjC6ZA2Wr20AA")
-  (setq chatgpt-shell-deepseek-key "sk-3430c105e7d64043830682b9f4c0c823")
-  (setq chatgpt-shell-openrouter-key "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")
-  (add-hook 'before-save-hook 'delete-trailing-whitespace)
+  ;; Open treemacs automatically on startup
+  (treemacs)
 
-  (global-set-key (kbd "M-n") (lambda () (interactive) (scroll-up-line)))
-  (global-set-key (kbd "M-p") (lambda () (interactive) (scroll-down-line)))
+  ;; macOS: Home/End keys go to start/end of line in org-mode
+  (with-eval-after-load 'org
+    (define-key org-mode-map (kbd "<home>") 'beginning-of-line)
+    (define-key org-mode-map (kbd "<end>") 'end-of-line))
 
-  (package-initialize)
-
-  (use-package aider
-    :config
-    ;; For latest claude sonnet model
-    (setq aider-args '("--model" "sonnet" "--no-auto-accept-architect")) ;; add --no-auto-commits if you don't want it
-    (setenv "OPENROUTER_API_KEY" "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")
-    ;; Or chatgpt model
-    (setq aider-args '("--model" "openrouter/deepseek/deepseek-r1:free"))
-    ;; (setenv "OPENAI_API_KEY" <your-openai-api-key>)
-    ;; Or use your personal config file
-    ;; (setq aider-args `("--config" ,(expand-file-name "~/.aider.conf.yml")))
-    ;; ;;
-    ;; Optional: Set a key binding for the transient menu
-    (spacemacs/set-leader-keys "aa" 'aider-transient-menu)
-    ;; or use aider-transient-menu-2cols / aider-transient-menu-1col, for narrow screen
-    (aider-magit-setup-transients) ;; add aider magit function to magit menu
-    ;; auto revert buffer
-    (global-auto-revert-mode 1)
-    (auto-revert-mode 1))
-
-  ;; Enable deletion of trailing whitespace on save
-  (add-hook 'before-save-hook 'delete-trailing-whitespace)
-
-  ) ;; End of user-config
+  )
 
 
 ;; Do not write anything past this comment. This is where Emacs will
@@ -652,48 +606,54 @@ This function is called at the very end of Spacemacs initialization."
    ;; If you edit it by hand, you could mess it up, so be careful.
    ;; Your init file should contain only one such instance.
    ;; If there is more than one, they won't work right.
-   '(global-auto-revert-mode nil)
+   '(ai-code-cli "codex")
+   '(ns-alternate-modifier 'super)
+   '(ns-command-modifier 'meta)
+   '(ns-control-modifier 'control)
+   '(org-support-shift-select 'always)
    '(package-selected-packages
      '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
-                anaconda-mode auto-compile auto-highlight-symbol
-                avy-jump-helm-line blacken bui centered-cursor-mode chatgpt-shell
-                clean-aindent-mode code-cells column-enforce-mode company
-                company-anaconda concurrent ctable cython-mode dap-mode
+                anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
+                avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
+                closql code-cells column-enforce-mode company company-anaconda
+                company-web concurrent ctable cython-mode dap-mode deferred
                 define-word devdocs diminish dired-quick-sort disable-mouse
-                dotenv-mode drag-stuff dumb-jump editorconfig ein elisp-def
-                elisp-demos elisp-slime-nav emr epc eping eval-sexp-fu evil-anzu
-                evil-args evil-cleverparens evil-escape evil-evilified-state
-                evil-exchange evil-goggles evil-iedit-state evil-indent-plus
-                evil-lion evil-lisp-state evil-matchit evil-mc evil-nerd-commenter
-                evil-numbers evil-surround evil-textobj-line evil-tutor
-                evil-unimpaired evil-visual-mark-mode evil-visualstar
-                expand-region exwm-firefox-evil eyebrowse fancy-battery flycheck
-                ggtags golden-ratio google-translate gptai gptel gptel-aibo grizzl
-                helm-ag helm-comint helm-cscope helm-descbinds helm-grepint
-                helm-make helm-mode-manager helm-org helm-projectile helm-purpose
-                helm-pydoc helm-swoop helm-themes helm-xref hide-comnt
+                dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
+                elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
+                evil-cleverparens evil-collection evil-easymotion evil-escape
+                evil-evilified-state evil-exchange evil-goggles evil-iedit-state
+                evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
+                evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
+                evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
+                expand-region eyebrowse fancy-battery flycheck flycheck-elsa
+                flycheck-package flycheck-pos-tip forge ggtags ghub git-link
+                git-messenger git-modes git-timemachine gitignore-templates
+                golden-ratio google-translate grizzl helm-ag helm-c-yasnippet
+                helm-comint helm-company helm-cscope helm-descbinds helm-ls-git
+                helm-lsp helm-make helm-mode-manager helm-org helm-projectile
+                helm-purpose helm-pydoc helm-swoop helm-xref hide-comnt
                 highlight-indentation highlight-numbers highlight-parentheses
                 hl-todo holy-mode htmlize hungry-delete hybrid-mode impatient-mode
-                import-js importmagic indent-guide info+ inspector isortify js-doc
-                js2-mode js2-refactor jupyter link-hint live-py-mode livid-mode
-                load-env-vars lorem-ipsum lsp-docker lsp-mode lsp-pyright
-                lsp-treemacs macrostep markdown-mode multi-line multiple-cursors
-                nameless nodejs-repl nose npm-mode ob-chatgpt-shell open-junk-file
-                org-superstar overseer page-break-lines paradox password-generator
-                pcre2el pet pip-requirements pipenv pippel poetry popwin
-                prettier-js py-isort pydoc pyenv-mode pylint pylookup pytest
-                pythonic pyvenv quickrun rainbow-delimiters reformatter
-                restart-emacs ruff-format simple-httpd skewer-mode smooth-scroll
-                space-doc spaceline spacemacs-purpose-popwin
+                import-js importmagic indent-guide info+ inspector js-doc js2-mode
+                js2-refactor json-reformat link-hint live-py-mode livid-mode llama
+                load-env-vars lorem-ipsum lsp-docker lsp-mode lsp-origami
+                lsp-pyright lsp-treemacs lsp-ui macrostep magit magit-section
+                markdown-mode multi-line multiple-cursors nameless nodejs-repl
+                nose npm-mode open-junk-file org org-superstar origami overseer
+                package-lint page-break-lines paradox password-generator pcre2el
+                pet pip-requirements pipenv pippel poetry popwin pos-tip
+                prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
+                python-pytest pythonic pyvenv quickrun rainbow-delimiters
+                reformatter restart-emacs ruff-format simple-httpd skewer-mode
+                smeargle space-doc spaceline spacemacs-purpose-popwin
                 spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
-                string-inflection svg-lib symbol-overlay symon term-cursor tern
-                toc-org treemacs-icons-dired treemacs-persp treemacs-projectile
-                undo-fu undo-fu-session uuidgen vi-tilde-fringe
-                volatile-highlights vundo web-beautify wgrep which-key winum
-                writeroom-mode ws-butler xcscope yaml yaml-mode yapfify yasnippet))
-   '(scroll-conservatively 500)
-   '(scroll-margin 5)
-   '(scroll-step 5))
+                string-inflection symbol-overlay symon term-cursor tern toc-org
+                transient treemacs-evil treemacs-icons-dired treemacs-magit
+                treemacs-persp treemacs-projectile treepy typescript-mode
+                undo-fu-session uuidgen uv vi-tilde-fringe volatile-highlights
+                vundo web-beautify web-completion-data wgrep winum with-editor
+                writeroom-mode ws-butler xcscope yaml yaml-mode yapfify yasnippet
+                yasnippet-snippets)))
   (custom-set-faces
    ;; custom-set-faces was added by Custom.
    ;; If you edit it by hand, you could mess it up, so be careful.
