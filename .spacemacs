@@ -32,31 +32,19 @@ This function should only modify configuration layer settings."
 
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
-   '(typescript
+   '((python :variables
+             python-backend 'lsp
+             python-formatter 'ruff)
+     typescript
      javascript
      vue
      yaml
-     python
-     ;; ----------------------------------------------------------------
-     ;; Example of useful layers you may want to use right away.
-     ;; Uncomment some layer names and press `SPC f e R' (Vim style) or
-     ;; `M-m f e R' (Emacs style) to install them.
-     ;; ----------------------------------------------------------------
-     ;; auto-completion
-     ;; better-defaults
      emacs-lisp
      git
      helm
      lsp
-     ;; markdown
      multiple-cursors
-     ;; org
-     ;; (shell :variables
-     ;;        shell-default-height 30
-     ;;        shell-default-position 'bottom)
-     ;; spell-checking
-     ;; syntax-checking
-     ;; version-control
+     org
      treemacs)
 
 
@@ -74,7 +62,7 @@ This function should only modify configuration layer settings."
    dotspacemacs-frozen-packages '()
 
    ;; A list of packages that will not be installed and loaded.
-   dotspacemacs-excluded-packages '(code-review)
+   dotspacemacs-excluded-packages '(code-review iswitchb)
 
    ;; Defines the behaviour of Spacemacs when installing packages.
    ;; Possible values are `used-only', `used-but-keep-unused' and `all'.
@@ -234,7 +222,7 @@ It should only modify the values of Spacemacs settings."
    ;; fixed-pitch faces. The `:size' can be specified as
    ;; a non-negative integer (pixel size), or a floating-point (point size).
    ;; Point size is recommended, because it's device independent. (default 10.0)
-   dotspacemacs-default-font '("Source Code Pro"
+   dotspacemacs-default-font '("JetBrainsMono Nerd Font"
                                :size 14.0
                                :weight normal
                                :width normal)
@@ -519,7 +507,7 @@ It should only modify the values of Spacemacs settings."
    ;; which major modes have whitespace cleanup enabled or disabled
    ;; by default.
    ;; (default nil)
-   dotspacemacs-whitespace-cleanup nil
+   dotspacemacs-whitespace-cleanup 'trailing
 
    ;; If non-nil activate `clean-aindent-mode' which tries to correct
    ;; virtual indentation of simple modes. This can interfere with mode specific
@@ -569,10 +557,16 @@ This function is called immediately after `dotspacemacs/init', before layer
 configuration.
 It is mostly for variables that should be set before packages are loaded.
 If you are unsure, try setting them in `dotspacemacs/user-config' first."
-  ;; Load built-in Org early to prevent version mismatch with Spacemacs Org
-  (require 'org)
   ;; Suppress cl/lib deprecation warnings from older packages
   (setq byte-compile-warnings '(not cl-functions))
+
+  ;; Ensure file extensions map to correct major modes (must run before layers!)
+  (add-to-list 'auto-mode-alist '("\\.py\\'" . python-mode))
+  (add-to-list 'auto-mode-alist '("\\.vue\\'" . vue-mode))
+  (add-to-list 'auto-mode-alist '("\\.tsx?\\'" . typescript-mode))
+  (add-to-list 'auto-mode-alist '("\\.jsx?\\'" . js-mode))
+  (add-to-list 'auto-mode-alist '("\\.ya?ml\\'" . yaml-mode))
+  (add-to-list 'auto-mode-alist '("\\.json\\'" . json-mode))
   )
 
 (defun dotspacemacs/user-config ()
@@ -583,16 +577,90 @@ Put your configuration code here, except for variables that should be set
 before packages are loaded."
   (setq mac-command-modifier 'control)
 
+  ;; Fix Magit version conflict with transient (built-in package)
+  (setq package-install-upgrade-built-in t)
+
+  ;; Kill all buffers with one key without confirmation
+  ;; Excludes special buffers (*Messages*, etc.) and treemacs
+  (defun spacemacs/kill-all-buffers-no-prompt ()
+    "Kill all user buffers without prompting, excluding *special* buffers and treemacs."
+    (interactive)
+    (let ((kill-buffer-query-functions nil))
+      (dolist (buf (buffer-list))
+        (let ((bufname (buffer-name buf)))
+          (unless (or (string-prefix-p " " bufname)
+                      (string-prefix-p "*" bufname)
+                      (string-prefix-p "*Treemacs" bufname))
+            (kill-buffer buf))))))
+
+  (spacemacs/set-leader-keys "b K" 'spacemacs/kill-all-buffers-no-prompt)
+
   ;; Open treemacs automatically on startup
   (treemacs)
 
-  ;; macOS: Home/End keys go to start/end of line in org-mode
-  (with-eval-after-load 'org
-    (define-key org-mode-map (kbd "<home>") 'beginning-of-line)
-    (define-key org-mode-map (kbd "<end>") 'end-of-line))
+    ;; macOS: Home/End keys go to start/end of line in all modes
+    (global-set-key (kbd "<home>") #'beginning-of-line)
+    (global-set-key (kbd "<end>") #'end-of-line)
 
-  )
+    ;; Bind in evil states explicitly to override default behavior
+    (with-eval-after-load 'evil-maps
+      (define-key evil-insert-state-map (kbd "<home>") #'beginning-of-line)
+      (define-key evil-insert-state-map (kbd "<end>") #'end-of-line)
+      (define-key evil-emacs-state-map (kbd "<home>") #'beginning-of-line)
+      (define-key evil-emacs-state-map (kbd "<end>") #'end-of-line)
+      (define-key evil-motion-state-map (kbd "<home>") #'beginning-of-line)
+      (define-key evil-motion-state-map (kbd "<end>") #'end-of-line))
 
+    ;; Enable shift-select in org-mode (allows Shift+arrows to select text)
+    (setq org-support-shift-select 'always)
+
+    ;; Remove trailing whitespace when saving org files
+    (add-hook 'org-mode-hook
+              (lambda () (add-hook 'before-save-hook 'delete-trailing-whitespace nil t)))
+
+    ;; Fix Home/End keys in org-mode to go to line start/end, not file top/bottom
+    (defun my-org-mode-keys ()
+      "Set Home/End to go to line start/end in org-mode."
+      (local-set-key (kbd "<home>") #'beginning-of-line)
+      (local-set-key (kbd "<end>") #'end-of-line)
+      ;; Also set in evil states
+      (evil-local-set-key 'insert (kbd "<home>") #'beginning-of-line)
+      (evil-local-set-key 'insert (kbd "<end>") #'end-of-line)
+      (evil-local-set-key 'normal (kbd "<home>") #'beginning-of-line)
+      (evil-local-set-key 'normal (kbd "<end>") #'end-of-line)
+      (evil-local-set-key 'emacs (kbd "<home>") #'beginning-of-line)
+      (evil-local-set-key 'emacs (kbd "<end>") #'end-of-line))
+
+    (add-hook 'org-mode-hook #'my-org-mode-keys)
+
+    ;; Additional packages
+    (push 'json-mode dotspacemacs-additional-packages)
+    (push 'exec-path-from-shell dotspacemacs-additional-packages)
+
+    ;; Initialize exec-path-from-shell for nvm support
+    (exec-path-from-shell-initialize)
+
+    ;; Fix icon/emoji glyphs on macOS
+    (set-frame-font "SF Mono 14" nil t)
+    (set-fontset-font t 'unicode "All-The-Icons" nil 'prepend)
+    (set-fontset-font t 'unicode "Apple Color Emoji" nil 'append)
+
+    ;; Magit: open files in other window by default
+    (with-eval-after-load 'magit
+      (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
+
+    ;; Set pyright as default Python LSP client, disable noisy alternatives
+    (setq lsp-volar-validation-on-save nil
+          lsp-enable-hover t
+          lsp-enable-snippet-completion t
+          lsp-enabled-clients '(pyright)
+          lsp-disabled-clients '(semgrep-ls ruff ty-ls pyls pylsp))
+
+    ;; Tell Emacs which Python to use
+    (setq python-shell-interpreter "/Users/Jacob.Cui1/env/bin/python"
+          lsp-pylsp-python-path "/Users/Jacob.Cui1/env/bin/python"
+          lsp-pyright-python-executable "/Users/Jacob.Cui1/env/bin/python")
+    )
 
 ;; Do not write anything past this comment. This is where Emacs will
 ;; auto-generate custom variable definitions.
@@ -648,12 +716,12 @@ This function is called at the very end of Spacemacs initialization."
                 smeargle space-doc spaceline spacemacs-purpose-popwin
                 spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
                 string-inflection symbol-overlay symon term-cursor tern toc-org
-                transient treemacs-evil treemacs-icons-dired treemacs-magit
-                treemacs-persp treemacs-projectile treepy typescript-mode
-                undo-fu-session uuidgen uv vi-tilde-fringe volatile-highlights
-                vundo web-beautify web-completion-data wgrep winum with-editor
-                writeroom-mode ws-butler xcscope yaml yaml-mode yapfify yasnippet
-                yasnippet-snippets)))
+                transient transient-dwim treemacs-evil treemacs-icons-dired
+                treemacs-magit treemacs-persp treemacs-projectile treepy
+                typescript-mode undo-fu-session uuidgen uv vi-tilde-fringe
+                volatile-highlights vundo web-beautify web-completion-data wgrep
+                winum with-editor writeroom-mode ws-butler xcscope yaml yaml-mode
+                yapfify yasnippet yasnippet-snippets)))
   (custom-set-faces
    ;; custom-set-faces was added by Custom.
    ;; If you edit it by hand, you could mess it up, so be careful.
