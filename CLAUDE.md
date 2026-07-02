@@ -40,6 +40,12 @@ After making changes, commit and push to allow syncing to other laptops.
 - User switches between vim mode and emacs mode (evil states)
 - Custom keybindings must work in both modes
 
+### Magit Configuration
+
+- **Smart window reuse**: When opening files from Magit, reuse existing window if file is already open
+- **Otherwise**: Opens in a new window (doesn't replace Magit buffer)
+- **Keybinding**: `C-o` to explicitly open file in other window
+
 ### Other Configurations
 
 - **Whitespace cleanup**: `dotspacemacs-whitespace-cleanup 'trailing` (global)
@@ -48,6 +54,7 @@ After making changes, commit and push to allow syncing to other laptops.
 - **Python**: LSP with pyright, ruff formatter
 - **Treemacs**: Opens automatically on startup
 - **macOS**: Command key mapped to Control
+- **vterm**: Requires cmake (installed via Homebrew)
 
 ## Editing Guidelines
 
