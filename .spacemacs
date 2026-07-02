@@ -645,8 +645,18 @@ before packages are loaded."
     (set-fontset-font t 'unicode "All-The-Icons" nil 'prepend)
     (set-fontset-font t 'unicode "Apple Color Emoji" nil 'append)
 
-    ;; Magit: open files in other window by default
+    ;; Magit configuration
     (with-eval-after-load 'magit
+      ;; Reuse existing window if file is already open, otherwise open in other window
+      (setq magit-display-file-buffer-function
+            (lambda (buffer)
+              (let ((window (or (get-buffer-window buffer)
+                              (display-buffer-reuse-window buffer nil))))
+                (if window
+                    (select-window window)
+                  (display-buffer buffer '(display-buffer-pop-up-window))))))
+
+      ;; C-o to explicitly open in other window
       (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
 
     ;; Set pyright as default Python LSP client, disable noisy alternatives
