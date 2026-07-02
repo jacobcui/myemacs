@@ -659,12 +659,26 @@ before packages are loaded."
       ;; C-o to explicitly open in other window
       (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
 
-    ;; Set pyright as default Python LSP client, disable noisy alternatives
-    (setq lsp-volar-validation-on-save nil
-          lsp-enable-hover t
+    ;; LSP configuration
+    (setq lsp-enable-hover t
           lsp-enable-snippet-completion t
-          lsp-enabled-clients '(pyright)
           lsp-disabled-clients '(semgrep-ls ruff ty-ls pyls pylsp))
+
+    ;; Python: use pyright
+    (with-eval-after-load 'lsp-mode
+      (add-to-list 'lsp-enabled-clients 'pyright))
+
+    ;; Vue/Volar: fix document highlight errors
+    (setq lsp-volar-validation-on-save nil
+          lsp-modeline-code-actions-enable nil
+          lsp-modeline-diagnostics-enable nil
+          lsp-headerline-breadcrumb-enable nil
+          lsp-enable-symbol-highlighting nil)  ;; Disable auto-highlight to prevent premature requests
+
+    ;; Add delay before LSP requests for Vue files
+    (with-eval-after-load 'lsp-mode
+      (setq lsp-idle-delay 0.5)  ;; Wait 500ms before sending requests
+      (add-to-list 'lsp-enabled-clients 'volar))
 
     ;; Tell Emacs which Python to use
     (setq python-shell-interpreter "/Users/Jacob.Cui1/env/bin/python"
