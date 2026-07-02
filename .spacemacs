@@ -680,6 +680,23 @@ before packages are loaded."
       (setq lsp-idle-delay 0.5)  ;; Wait 500ms before sending requests
       (add-to-list 'lsp-enabled-clients 'volar))
 
+    ;; vterm configuration - allow terminal keybindings to work
+    (with-eval-after-load 'vterm
+      ;; Start in char mode (insert state) by default
+      (evil-set-initial-state 'vterm-mode 'emacs)
+
+      ;; Make sure these control keys are passed to the terminal
+      (define-key vterm-mode-map (kbd "C-k") 'vterm-send-C-k)
+      (define-key vterm-mode-map (kbd "C-u") 'vterm-send-C-u)
+      (define-key vterm-mode-map (kbd "C-a") 'vterm-send-C-a)
+      (define-key vterm-mode-map (kbd "C-e") 'vterm-send-C-e)
+      (define-key vterm-mode-map (kbd "C-w") 'vterm-send-C-w)
+      (define-key vterm-mode-map (kbd "C-d") 'vterm-send-C-d)
+      (define-key vterm-mode-map (kbd "C-r") 'vterm-send-C-r)
+
+      ;; Use C-c C-t to toggle between char mode and copy mode
+      (define-key vterm-mode-map (kbd "C-c C-t") 'vterm-copy-mode))
+
     ;; Tell Emacs which Python to use
     (setq python-shell-interpreter "/Users/Jacob.Cui1/env/bin/python"
           lsp-pylsp-python-path "/Users/Jacob.Cui1/env/bin/python"
