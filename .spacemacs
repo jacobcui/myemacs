@@ -662,6 +662,7 @@ before packages are loaded."
     ;; LSP configuration
     (setq lsp-enable-hover t
           lsp-enable-snippet-completion t
+          lsp-warn-no-matched-clients nil  ;; Don't warn about disabled/uninstalled servers
           lsp-disabled-clients '(semgrep-ls ruff ty-ls pyls pylsp))
 
     ;; Python: use pyright
