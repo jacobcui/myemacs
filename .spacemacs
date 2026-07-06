@@ -663,10 +663,8 @@ before packages are loaded."
     (setq lsp-enable-hover t
           lsp-enable-snippet-completion t
           lsp-log-io nil  ;; Disable verbose logging
-          lsp-print-performance nil)
-
-    ;; Prevent loading unwanted LSP client packages
-    (setq lsp-client-packages '(lsp-pyright lsp-volar lsp-javascript lsp-typescript))
+          lsp-print-performance nil
+          lsp-lens-enable nil)  ;; Disable code lens for better performance
 
     ;; Python: use only pyright, suppress all warnings about other servers
     (with-eval-after-load 'lsp-mode
