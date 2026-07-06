@@ -662,12 +662,21 @@ before packages are loaded."
     ;; LSP configuration
     (setq lsp-enable-hover t
           lsp-enable-snippet-completion t
-          lsp-disabled-clients '(semgrep-ls ruff ty-ls pyls pylsp))
+          lsp-log-io nil  ;; Disable verbose logging
+          lsp-print-performance nil)
 
-    ;; Python: use pyright and suppress warnings for disabled servers
+    ;; Prevent loading unwanted LSP client packages
+    (setq lsp-client-packages '(lsp-pyright lsp-volar lsp-javascript lsp-typescript))
+
+    ;; Python: use only pyright, suppress all warnings about other servers
     (with-eval-after-load 'lsp-mode
-      (setq lsp-warn-no-matched-clients nil)  ;; Suppress warnings for disabled/uninstalled servers
-      (add-to-list 'lsp-enabled-clients 'pyright))
+      (setq lsp-warn-no-matched-clients nil
+            lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
+
+      ;; Remove unwanted Python clients from registry
+      (dolist (client '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
+        (when (gethash client lsp-clients)
+          (remhash client lsp-clients))))
 
     ;; Vue/Volar: fix document highlight errors
     (setq lsp-volar-validation-on-save nil
