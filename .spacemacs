@@ -666,15 +666,29 @@ before packages are loaded."
           lsp-print-performance nil
           lsp-lens-enable nil)  ;; Disable code lens for better performance
 
-    ;; Python: use only pyright, suppress all warnings about other servers
+    ;; Python: use only pyright, aggressively block other servers
     (with-eval-after-load 'lsp-mode
       (setq lsp-warn-no-matched-clients nil
-            lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
+            lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
+            lsp-log-max nil)  ;; Disable logging to reduce spam
 
-      ;; Remove unwanted Python clients from registry
-      (dolist (client '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
-        (when (gethash client lsp-clients)
-          (remhash client lsp-clients))))
+      ;; Completely disable these clients by making LSP think they don't exist
+      (defun lsp--filter-clients (orig-fun &rest args)
+        "Filter out unwanted LSP clients."
+        (let ((clients (apply orig-fun args)))
+          (seq-remove (lambda (client)
+                        (memq (lsp--client-server-id client)
+                              '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)))
+                      clients)))
+      (advice-add 'lsp--filter-clients :around #'lsp--filter-clients)
+
+      ;; Also prevent LSP from checking if these executables exist
+      (defun my-lsp-resolve-final-command (orig-fun command &rest args)
+        "Skip executable check for unwanted servers."
+        (if (member (car command) '("semgrep" "ruff" "ty" "pyls" "pylsp"))
+            nil  ;; Return nil to skip this server
+          (apply orig-fun command args)))
+      (advice-add 'lsp-resolve-final-command :around #'my-lsp-resolve-final-command))
 
     ;; Vue/Volar: fix document highlight errors
     (setq lsp-volar-validation-on-save nil
