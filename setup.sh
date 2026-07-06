@@ -27,13 +27,14 @@ install_pkgs() {
 # ── dependencies ─────────────────────────────────────────────────
 echo "==> Installing dependencies..."
 if [ "$IS_MACOS" -eq 1 ]; then
-    install_pkgs ripgrep font-source-code-pro
+    install_pkgs ripgrep font-jetbrains-mono-nerd-font the_silver_searcher
 else
-    install_pkgs ripgrep
+    install_pkgs ripgrep silversearcher-ag fonts-dejavu-core fonts-liberation
 fi
 
 # LSP language servers (both platforms)
-npm i -g typescript typescript-language-server @vtsls/language-server 2>/dev/null || true
+echo "==> Installing LSP language servers..."
+npm i -g typescript typescript-language-server @vtsls/language-server pyright 2>/dev/null || true
 
 # ── clean stale org .elc files ───────────────────────────────────
 echo "==> Cleaning stale Org .elc files..."
@@ -58,6 +59,7 @@ fi
 SPACEMACS="$HOME/.spacemacs"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_SPACEMACS="$SCRIPT_DIR/.spacemacs"
+REPO_EMACS="$SCRIPT_DIR/.emacs"
 
 # if repo has a .spacemacs, use it as the source of truth
 if [ -f "$REPO_SPACEMACS" ]; then
@@ -70,6 +72,13 @@ else
         exit 1
     fi
     echo "==> Patching $SPACEMACS..."
+fi
+
+# also install .emacs from repo (user configs)
+if [ -f "$REPO_EMACS" ]; then
+    echo "==> Installing .emacs from repo..."
+    cp "$REPO_EMACS" "$HOME/.emacs"
+    echo "    [done] copied to $HOME/.emacs"
 fi
 
 # replace a spacemacs var value if not already set to target
@@ -135,12 +144,18 @@ else
     echo "    [done] (treemacs) added to user-config"
 fi
 
-# exclude broken code-review package
+# exclude broken packages
 if grep -q "code-review" "$SPACEMACS"; then
     echo "    [skip] code-review already excluded"
 else
     sed "${SED_INPLACE[@]}" "s/^\([[:space:]]*\)dotspacemacs-excluded-packages '()/\1dotspacemacs-excluded-packages '(code-review)/" "$SPACEMACS"
     echo "    [done] code-review excluded"
+fi
+if grep -q "iswitchb" "$SPACEMACS"; then
+    echo "    [skip] iswitchb already excluded"
+else
+    sed "${SED_INPLACE[@]}" "s/^\([[:space:]]*\)dotspacemacs-excluded-packages '(code-review)/\1dotspacemacs-excluded-packages '(code-review iswitchb)/" "$SPACEMACS"
+    echo "    [done] iswitchb excluded"
 fi
 
 # use doom mode-line to avoid spaceline icon-font errors
@@ -149,6 +164,14 @@ if grep -q "dotspacemacs-mode-line-theme 'doom" "$SPACEMACS"; then
 else
     sed "${SED_INPLACE[@]}" "s/^\([[:space:]]*\)dotspacemacs-mode-line-theme .*/\1dotspacemacs-mode-line-theme 'doom/" "$SPACEMACS"
     echo "    [done] mode-line theme set to doom"
+fi
+
+# set font to JetBrainsMono Nerd Font
+if grep -q "JetBrainsMono Nerd Font" "$SPACEMACS"; then
+    echo "    [skip] JetBrainsMono Nerd Font already set"
+else
+    sed "${SED_INPLACE[@]}" 's/dotspacemacs-default-font.*"Source Code Pro"/dotspacemacs-default-font '"'"'("JetBrainsMono Nerd Font"/' "$SPACEMACS"
+    echo "    [done] font set to JetBrainsMono Nerd Font"
 fi
 
 echo "==> Done. Restart Emacs or SPC f e R to reload."
