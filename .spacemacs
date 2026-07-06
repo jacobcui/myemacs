@@ -662,11 +662,11 @@ before packages are loaded."
     ;; LSP configuration
     (setq lsp-enable-hover t
           lsp-enable-snippet-completion t
-          lsp-warn-no-matched-clients nil  ;; Don't warn about disabled/uninstalled servers
           lsp-disabled-clients '(semgrep-ls ruff ty-ls pyls pylsp))
 
-    ;; Python: use pyright
+    ;; Python: use pyright and suppress warnings for disabled servers
     (with-eval-after-load 'lsp-mode
+      (setq lsp-warn-no-matched-clients nil)  ;; Suppress warnings for disabled/uninstalled servers
       (add-to-list 'lsp-enabled-clients 'pyright))
 
     ;; Vue/Volar: fix document highlight errors
