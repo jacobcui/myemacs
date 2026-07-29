@@ -672,6 +672,15 @@ before packages are loaded."
             lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
             lsp-log-max nil)  ;; Disable logging to reduce spam
 
+      ;; Suppress the "servers support current file but do not have automatic installation" message
+      (defun lsp--warn-no-such-client-quiet (orig-fun &rest args)
+        "Suppress LSP server installation warnings for disabled clients."
+        (let ((clients (car args)))
+          ;; Only show warning if it's not one of our disabled servers
+          (unless (seq-intersection clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
+            (apply orig-fun args))))
+      (advice-add 'lsp--warn-no-such-client :around #'lsp--warn-no-such-client-quiet)
+
       ;; Completely disable these clients by making LSP think they don't exist
       (defun lsp--filter-clients (orig-fun &rest args)
         "Filter out unwanted LSP clients."
@@ -689,6 +698,10 @@ before packages are loaded."
             nil  ;; Return nil to skip this server
           (apply orig-fun command args)))
       (advice-add 'lsp-resolve-final-command :around #'my-lsp-resolve-final-command))
+
+    ;; Fix doom-modeline error with evil states
+    (with-eval-after-load 'doom-modeline
+      (setq doom-modeline-modal nil))  ;; Disable modal display to prevent void-function error
 
     ;; Vue/Volar: fix document highlight errors
     (setq lsp-volar-validation-on-save nil
@@ -723,6 +736,25 @@ before packages are loaded."
     (setq python-shell-interpreter "/Users/Jacob.Cui1/env/bin/python"
           lsp-pylsp-python-path "/Users/Jacob.Cui1/env/bin/python"
           lsp-pyright-python-executable "/Users/Jacob.Cui1/env/bin/python")
+
+    ;; Markdown configuration - use pandoc for better code block rendering
+    (with-eval-after-load 'markdown-mode
+      (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
+
+    ;; JSON mode configuration - use Tab to expand/fold in tree view
+    (defun my-json-tree-tab-handler (orig-fun &rest args)
+      "Intercept Tab in JSON tree mode to expand/fold instead of navigate."
+      (if (or (get-char-property (point) 'button)
+              (get-char-property (point) 'widget)
+              (widget-at (point)))
+          ;; If we're on a button/widget, press it instead of navigating
+          (progn
+            (message "Pressing widget at point")  ; Debug message
+            (widget-button-press (point)))
+        ;; Otherwise, do the normal forward-button behavior
+        (apply orig-fun args)))
+
+    (advice-add 'forward-button :around #'my-json-tree-tab-handler)
     )
 
 ;; Do not write anything past this comment. This is where Emacs will
