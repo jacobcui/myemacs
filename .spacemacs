@@ -755,6 +755,41 @@ before packages are loaded."
         (apply orig-fun args)))
 
     (advice-add 'forward-button :around #'my-json-tree-tab-handler)
+
+    ;; SQL mode configuration - MS SQL Server
+    (with-eval-after-load 'sql
+      ;; Set default port to 1433
+      (setq sql-port 1433)
+      ;; Use sqlcmd instead of osql (osql is not available on macOS)
+      (setq sql-ms-program "sqlcmd")
+      ;; sqlcmd options: -S server -U user -P password -d database
+      (setq sql-ms-options '("-S" "localhost,1433"))
+
+      ;; Define saved SQL connections
+      ;; Usage: M-x sql-connect RET connection-name RET
+      (setq sql-connection-alist
+            '((my-mssql-local
+               (sql-product 'ms)
+               (sql-server "localhost,1433")
+               (sql-user "sa")                    ;; Change to your username
+               (sql-password "YourPassword123")   ;; Change to your password
+               (sql-database "master"))           ;; Change to your database
+
+              ;; Add more connections here:
+              ;; (my-mssql-prod
+              ;;  (sql-product 'ms)
+              ;;  (sql-server "prod-server,1433")
+              ;;  (sql-user "username")
+              ;;  (sql-password "password")
+              ;;  (sql-database "mydb"))
+              )))
+
+    ;; Persist kill-ring across Emacs sessions
+    (savehist-mode 1)
+    (setq savehist-additional-variables '(kill-ring search-ring regexp-search-ring)
+          savehist-file "~/.emacs.d/.savehist"
+          kill-ring-max 200                  ;; Keep more items in kill ring
+          savehist-save-minibuffer-history t)
     )
 
 ;; Do not write anything past this comment. This is where Emacs will
