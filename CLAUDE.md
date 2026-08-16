@@ -46,12 +46,108 @@ After making changes, commit and push to allow syncing to other laptops.
 - **Otherwise**: Opens in a new window (doesn't replace Magit buffer)
 - **Keybinding**: `C-o` to explicitly open file in other window
 
+### SQL Configuration
+
+- **SQL layer**: Enabled for SQL file editing
+- **sqlcmd**: MS SQL Server command-line tool (instead of osql which isn't available on macOS)
+- **sqls**: SQL language server for IDE features (completion, go-to-definition, etc.)
+  - Note: SQL language server support is built into `lsp-mode`, not a separate package
+  - Install the `sqls` binary (see below), then LSP will use it automatically
+- **Saved connections**: Configured in `sql-connection-alist` (use `M-x sql-connect`)
+- **Password storage**: Uses `~/.authinfo` or `~/.authinfo.gpg` for secure credential storage
+- **LSP features**: Auto-enabled when opening .sql files
+
+#### Installing sqls
+
+```bash
+# Option 1: Using Homebrew (recommended for macOS)
+brew install sqls
+
+# Option 2: Using Go
+go install github.com/sqls-server/sqls@latest
+```
+
+#### Storing SQL Passwords Securely
+
+**Option 1: Plain text authinfo (easier)**
+
+Create `~/.authinfo`:
+```
+machine localhost port 1433 login sa password YourPassword123
+machine prod-server port 1433 login myuser password MySecurePassword
+```
+
+**Option 2: Encrypted authinfo (more secure)**
+
+Create `~/.authinfo.gpg` (encrypted with GPG):
+```
+machine localhost port 1433 login sa password YourPassword123
+```
+
+Then encrypt it:
+```bash
+gpg --symmetric --cipher-algo AES256 ~/.authinfo
+# This creates ~/.authinfo.gpg - delete the unencrypted ~/.authinfo after
+```
+
+Emacs will automatically prompt for the GPG password when needed and cache it.
+
+**Option 3: Environment variables**
+
+Set in your shell profile (`~/.zshrc` or `~/.bashrc`):
+```bash
+export MSSQL_PASSWORD="YourPassword123"
+```
+
+Then reference in `.spacemacs` with `(getenv "MSSQL_PASSWORD")`.
+
+#### Using saved connections
+
+1. Open Emacs
+2. Press `M-x sql-connect` (or `SPC SPC sql-connect` in Spacemacs)
+3. Choose your connection name (e.g., `my-mssql-local`)
+4. A SQL buffer will open, connected to your database
+5. Type SQL queries and press `C-c C-c` to execute
+
+#### Configuring sqls connections
+
+You can also configure connections in `~/.config/sqls/config.yml`:
+
+```yaml
+lowercaseKeywords: true
+connections:
+  - alias: local
+    driver: mssql
+    dataSourceName: sqlserver://sa:YourPassword123@localhost:1433?database=master
+  - alias: prod
+    driver: mssql
+    dataSourceName: sqlserver://user:pass@prod-server:1433?database=mydb
+```
+
+### Python Configuration
+
+- **Python environment**: Uses `~/projects/myemacs/.venv` (Python 3.13.12)
+- **LSP server**: pyright (installed globally via npm in nvm v24.13.1)
+- **Formatter**: ruff
+- **Configuration**: Set in `.spacemacs` with `lsp-pyright-python-executable`
+- **Disabled servers**: Aggressively blocks unwanted LSP servers (ruff-lsp, pylsp, etc.)
+
+### Vue/TypeScript/JavaScript Configuration
+
+- **Node version**: nvm v24.13.1 (set as default with `nvm alias default v24.13.1`)
+- **Vue LSP**: @vue/language-server (Volar) v3.3.9 - installed in nvm v24
+- **TypeScript LSP**: typescript-language-server - installed in nvm v24
+- **Path management**: Uses `exec-path-from-shell` to load nvm from shell
+- **LSP settings**: 
+  - `lsp-idle-delay` set to 0.5s to prevent premature requests
+  - Symbol highlighting disabled to avoid "document not opened" errors
+  - Validation and diagnostics in modeline disabled for better performance
+
 ### Other Configurations
 
 - **Whitespace cleanup**: `dotspacemacs-whitespace-cleanup 'trailing` (global)
-- **Font**: JetBrainsMono Nerd Font, size 14
+- **Font**: JetBrainsMono Nerd Font, size 14. Modeline icons (doom-modeline) use `nerd-icons`, which requires the **"Symbols Nerd Font Mono"** font — install it with `M-x nerd-icons-install-fonts` on every new machine.
 - **Mode line**: doom theme
-- **Python**: LSP with pyright, ruff formatter
 - **Treemacs**: Opens automatically on startup
 - **macOS**: Command key mapped to Control
 - **vterm**: Requires cmake (installed via Homebrew)
@@ -79,6 +175,11 @@ When making changes to `.spacemacs`:
 ### Trailing Whitespace Not Removed
 - Ensure the org-mode hook is properly configured
 - Check that `delete-trailing-whitespace` is in `before-save-hook`
+
+### Garbled Modeline Icons (Normal state / major-mode icons show as boxes)
+- The doom-modeline icons use `nerd-icons`, which renders glyphs with the **"Symbols Nerd Font Mono"** font (NOT all-the-icons fonts)
+- **Fix**: Run `M-x nerd-icons-install-fonts` (or `C-u M-x nerd-icons-install-fonts` to skip the prompt), then restart Emacs
+- Verify the font is registered with `fc-list | grep -i "symbols nerd font mono"`
 
 ## File Structure
 

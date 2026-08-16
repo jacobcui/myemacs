@@ -32,7 +32,8 @@ This function should only modify configuration layer settings."
 
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
-   '((python :variables
+   '(sql
+     (python :variables
              python-backend 'lsp
              python-formatter 'ruff)
      typescript
@@ -56,7 +57,8 @@ This function should only modify configuration layer settings."
    ;; `dotspacemacs/user-config'. To use a local version of a package, use the
    ;; `:location' property: '(your-package :location "~/path/to/your-package/")
    ;; Also include the dependencies as they will not be resolved automatically.
-   dotspacemacs-additional-packages '()
+   dotspacemacs-additional-packages '(json-mode
+                                      exec-path-from-shell)
 
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()
@@ -421,7 +423,7 @@ It should only modify the values of Spacemacs settings."
 
    ;; Code folding method. Possible values are `evil', `origami' and `vimish'.
    ;; (default 'evil)
-   dotspacemacs-folding-method 'evil
+   dotspacemacs-folding-method 'origami
 
    ;; If non-nil and `dotspacemacs-activate-smartparens-mode' is also non-nil,
    ;; `smartparens-strict-mode' will be enabled in programming modes.
@@ -598,264 +600,305 @@ before packages are loaded."
   ;; Open treemacs automatically on startup
   (treemacs)
 
-    ;; macOS: Home/End keys go to start/end of line in all modes
-    (global-set-key (kbd "<home>") #'beginning-of-line)
-    (global-set-key (kbd "<end>") #'end-of-line)
+  ;; macOS: Home/End keys go to start/end of line in all modes
+  (global-set-key (kbd "<home>") #'beginning-of-line)
+  (global-set-key (kbd "<end>") #'end-of-line)
 
-    ;; Bind in evil states explicitly to override default behavior
-    (with-eval-after-load 'evil-maps
-      (define-key evil-insert-state-map (kbd "<home>") #'beginning-of-line)
-      (define-key evil-insert-state-map (kbd "<end>") #'end-of-line)
-      (define-key evil-emacs-state-map (kbd "<home>") #'beginning-of-line)
-      (define-key evil-emacs-state-map (kbd "<end>") #'end-of-line)
-      (define-key evil-motion-state-map (kbd "<home>") #'beginning-of-line)
-      (define-key evil-motion-state-map (kbd "<end>") #'end-of-line))
+  ;; Bind in evil states explicitly to override default behavior
+  (with-eval-after-load 'evil-maps
+    (define-key evil-insert-state-map (kbd "<home>") #'beginning-of-line)
+    (define-key evil-insert-state-map (kbd "<end>") #'end-of-line)
+    (define-key evil-emacs-state-map (kbd "<home>") #'beginning-of-line)
+    (define-key evil-emacs-state-map (kbd "<end>") #'end-of-line)
+    (define-key evil-motion-state-map (kbd "<home>") #'beginning-of-line)
+    (define-key evil-motion-state-map (kbd "<end>") #'end-of-line))
 
-    ;; Enable shift-select in org-mode (allows Shift+arrows to select text)
-    (setq org-support-shift-select 'always)
+  ;; Enable shift-select in org-mode (allows Shift+arrows to select text)
+  (setq org-support-shift-select 'always)
 
-    ;; Remove trailing whitespace when saving org files
-    (add-hook 'org-mode-hook
-              (lambda () (add-hook 'before-save-hook 'delete-trailing-whitespace nil t)))
+  ;; Remove trailing whitespace when saving org files
+  (add-hook 'org-mode-hook
+            (lambda () (add-hook 'before-save-hook 'delete-trailing-whitespace nil t)))
 
-    ;; Fix Home/End keys in org-mode to go to line start/end, not file top/bottom
-    (defun my-org-mode-keys ()
-      "Set Home/End to go to line start/end in org-mode."
-      (local-set-key (kbd "<home>") #'beginning-of-line)
-      (local-set-key (kbd "<end>") #'end-of-line)
-      ;; Also set in evil states
-      (evil-local-set-key 'insert (kbd "<home>") #'beginning-of-line)
-      (evil-local-set-key 'insert (kbd "<end>") #'end-of-line)
-      (evil-local-set-key 'normal (kbd "<home>") #'beginning-of-line)
-      (evil-local-set-key 'normal (kbd "<end>") #'end-of-line)
-      (evil-local-set-key 'emacs (kbd "<home>") #'beginning-of-line)
-      (evil-local-set-key 'emacs (kbd "<end>") #'end-of-line))
+  ;; Fix Home/End keys in org-mode to go to line start/end, not file top/bottom
+  (defun my-org-mode-keys ()
+    "Set Home/End to go to line start/end in org-mode."
+    (local-set-key (kbd "<home>") #'beginning-of-line)
+    (local-set-key (kbd "<end>") #'end-of-line)
+    ;; Also set in evil states
+    (evil-local-set-key 'insert (kbd "<home>") #'beginning-of-line)
+    (evil-local-set-key 'insert (kbd "<end>") #'end-of-line)
+    (evil-local-set-key 'normal (kbd "<home>") #'beginning-of-line)
+    (evil-local-set-key 'normal (kbd "<end>") #'end-of-line)
+    (evil-local-set-key 'emacs (kbd "<home>") #'beginning-of-line)
+    (evil-local-set-key 'emacs (kbd "<end>") #'end-of-line))
 
-    (add-hook 'org-mode-hook #'my-org-mode-keys)
+  (add-hook 'org-mode-hook #'my-org-mode-keys)
 
-    ;; Additional packages
-    (push 'json-mode dotspacemacs-additional-packages)
-    (push 'exec-path-from-shell dotspacemacs-additional-packages)
+  ;; Initialize exec-path-from-shell for nvm support
+  (when (memq window-system '(mac ns x))
+    (exec-path-from-shell-initialize))
 
-    ;; Initialize exec-path-from-shell for nvm support
-    (exec-path-from-shell-initialize)
+  ;; macOS: only emoji need a fontset hint here. Modeline icons come from
+  ;; nerd-icons and render with the "Symbols Nerd Font Mono" font; if they
+  ;; look garbled, install that font with `M-x nerd-icons-install-fonts'.
+  (set-fontset-font t 'unicode "Apple Color Emoji" nil 'append)
 
-    ;; Fix icon/emoji glyphs on macOS
-    (set-frame-font "SF Mono 14" nil t)
-    (set-fontset-font t 'unicode "All-The-Icons" nil 'prepend)
-    (set-fontset-font t 'unicode "Apple Color Emoji" nil 'append)
-
-    ;; Magit configuration
-    (with-eval-after-load 'magit
-      ;; Reuse existing window if file is already open, otherwise open in other window
-      (setq magit-display-file-buffer-function
-            (lambda (buffer)
-              (let ((window (or (get-buffer-window buffer)
+  ;; Magit configuration
+  (with-eval-after-load 'magit
+    ;; Reuse existing window if file is already open, otherwise open in other window
+    (setq magit-display-file-buffer-function
+          (lambda (buffer)
+            (let ((window (or (get-buffer-window buffer)
                               (display-buffer-reuse-window buffer nil))))
-                (if window
-                    (select-window window)
-                  (display-buffer buffer '(display-buffer-pop-up-window))))))
+              (if window
+                  (select-window window)
+                (display-buffer buffer '(display-buffer-pop-up-window))))))
 
-      ;; C-o to explicitly open in other window
-      (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
+    ;; C-o to explicitly open in other window
+    (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
 
-    ;; LSP configuration
-    (setq lsp-enable-hover t
-          lsp-enable-snippet-completion t
-          lsp-log-io nil  ;; Disable verbose logging
-          lsp-print-performance nil
-          lsp-lens-enable nil)  ;; Disable code lens for better performance
+  ;; LSP configuration
+  (setq lsp-enable-hover t
+        lsp-enable-snippet-completion t
+        lsp-log-io nil  ;; Disable verbose logging
+        lsp-print-performance nil
+        lsp-lens-enable nil)  ;; Disable code lens for better performance
 
-    ;; Python: use only pyright, aggressively block other servers
-    (with-eval-after-load 'lsp-mode
-      (setq lsp-warn-no-matched-clients nil
-            lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
-            lsp-log-max nil)  ;; Disable logging to reduce spam
+  ;; Python: use only pyright, aggressively block other servers
+  (with-eval-after-load 'lsp-mode
+    (setq lsp-warn-no-matched-clients nil
+          lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
+          lsp-log-max nil)  ;; Disable logging to reduce spam
 
-      ;; Suppress the "servers support current file but do not have automatic installation" message
-      (defun lsp--warn-no-such-client-quiet (orig-fun &rest args)
-        "Suppress LSP server installation warnings for disabled clients."
-        (let ((clients (car args)))
-          ;; Only show warning if it's not one of our disabled servers
-          (unless (seq-intersection clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
-            (apply orig-fun args))))
-      (advice-add 'lsp--warn-no-such-client :around #'lsp--warn-no-such-client-quiet)
+    ;; Suppress the "servers support current file but do not have automatic installation" message
+    (defun lsp--warn-no-such-client-quiet (orig-fun &rest args)
+      "Suppress LSP server installation warnings for disabled clients."
+      (let ((clients (car args)))
+        ;; Only show warning if it's not one of our disabled servers
+        (unless (seq-intersection clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
+          (apply orig-fun args))))
+    (advice-add 'lsp--warn-no-such-client :around #'lsp--warn-no-such-client-quiet)
 
-      ;; Completely disable these clients by making LSP think they don't exist
-      (defun lsp--filter-clients (orig-fun &rest args)
-        "Filter out unwanted LSP clients."
-        (let ((clients (apply orig-fun args)))
-          (seq-remove (lambda (client)
-                        (memq (lsp--client-server-id client)
-                              '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)))
-                      clients)))
-      (advice-add 'lsp--filter-clients :around #'lsp--filter-clients)
+    ;; Completely disable these clients by making LSP think they don't exist
+    (defun lsp--filter-clients (orig-fun &rest args)
+      "Filter out unwanted LSP clients."
+      (let ((clients (apply orig-fun args)))
+        (seq-remove (lambda (client)
+                      (memq (lsp--client-server-id client)
+                            '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)))
+                    clients)))
+    (advice-add 'lsp--filter-clients :around #'lsp--filter-clients)
 
-      ;; Also prevent LSP from checking if these executables exist
-      (defun my-lsp-resolve-final-command (orig-fun command &rest args)
-        "Skip executable check for unwanted servers."
-        (if (member (car command) '("semgrep" "ruff" "ty" "pyls" "pylsp"))
-            nil  ;; Return nil to skip this server
-          (apply orig-fun command args)))
-      (advice-add 'lsp-resolve-final-command :around #'my-lsp-resolve-final-command))
+    ;; Also prevent LSP from checking if these executables exist
+    (defun my-lsp-resolve-final-command (orig-fun command &rest args)
+      "Skip executable check for unwanted servers."
+      (if (member (car command) '("semgrep" "ruff" "ty" "pyls" "pylsp"))
+          nil  ;; Return nil to skip this server
+        (apply orig-fun command args)))
+    (advice-add 'lsp-resolve-final-command :around #'my-lsp-resolve-final-command))
 
-    ;; Fix doom-modeline error with evil states
-    (with-eval-after-load 'doom-modeline
-      (setq doom-modeline-modal nil))  ;; Disable modal display to prevent void-function error
+  ;; Fix doom-modeline error with evil states
+  (with-eval-after-load 'doom-modeline
+    (setq doom-modeline-modal nil))  ;; Disable modal display to prevent void-function error
 
-    ;; Vue/Volar: fix document highlight errors
-    (setq lsp-volar-validation-on-save nil
-          lsp-modeline-code-actions-enable nil
-          lsp-modeline-diagnostics-enable nil
-          lsp-headerline-breadcrumb-enable nil
-          lsp-enable-symbol-highlighting nil)  ;; Disable auto-highlight to prevent premature requests
+  ;; Vue/Volar: fix document highlight errors
+  (setq lsp-volar-validation-on-save nil
+        lsp-modeline-code-actions-enable nil
+        lsp-modeline-diagnostics-enable nil
+        lsp-headerline-breadcrumb-enable nil
+        lsp-enable-symbol-highlighting nil)  ;; Disable auto-highlight to prevent premature requests
 
-    ;; Add delay before LSP requests for Vue files
-    (with-eval-after-load 'lsp-mode
-      (setq lsp-idle-delay 0.5)  ;; Wait 500ms before sending requests
-      (add-to-list 'lsp-enabled-clients 'volar))
+  ;; Add delay before LSP requests for Vue files
+  (with-eval-after-load 'lsp-mode
+    (setq lsp-idle-delay 0.5)  ;; Wait 500ms before sending requests
+    (add-to-list 'lsp-enabled-clients 'volar))
 
-    ;; vterm configuration - allow terminal keybindings to work
-    (with-eval-after-load 'vterm
-      ;; Start in char mode (insert state) by default
-      (evil-set-initial-state 'vterm-mode 'emacs)
+  ;; vterm configuration - allow terminal keybindings to work
+  (with-eval-after-load 'vterm
+    ;; Start in char mode (insert state) by default
+    (evil-set-initial-state 'vterm-mode 'emacs)
 
-      ;; Make sure these control keys are passed to the terminal
-      (define-key vterm-mode-map (kbd "C-k") 'vterm-send-C-k)
-      (define-key vterm-mode-map (kbd "C-u") 'vterm-send-C-u)
-      (define-key vterm-mode-map (kbd "C-a") 'vterm-send-C-a)
-      (define-key vterm-mode-map (kbd "C-e") 'vterm-send-C-e)
-      (define-key vterm-mode-map (kbd "C-w") 'vterm-send-C-w)
-      (define-key vterm-mode-map (kbd "C-d") 'vterm-send-C-d)
-      (define-key vterm-mode-map (kbd "C-r") 'vterm-send-C-r)
+    ;; Make sure these control keys are passed to the terminal
+    (define-key vterm-mode-map (kbd "C-k") 'vterm-send-C-k)
+    (define-key vterm-mode-map (kbd "C-u") 'vterm-send-C-u)
+    (define-key vterm-mode-map (kbd "C-a") 'vterm-send-C-a)
+    (define-key vterm-mode-map (kbd "C-e") 'vterm-send-C-e)
+    (define-key vterm-mode-map (kbd "C-w") 'vterm-send-C-w)
+    (define-key vterm-mode-map (kbd "C-d") 'vterm-send-C-d)
+    (define-key vterm-mode-map (kbd "C-r") 'vterm-send-C-r)
 
-      ;; Use C-c C-t to toggle between char mode and copy mode
-      (define-key vterm-mode-map (kbd "C-c C-t") 'vterm-copy-mode))
+    ;; Use C-c C-t to toggle between char mode and copy mode
+    (define-key vterm-mode-map (kbd "C-c C-t") 'vterm-copy-mode))
 
-    ;; Tell Emacs which Python to use
-    (setq python-shell-interpreter "/Users/Jacob.Cui1/env/bin/python"
-          lsp-pylsp-python-path "/Users/Jacob.Cui1/env/bin/python"
-          lsp-pyright-python-executable "/Users/Jacob.Cui1/env/bin/python")
+  ;; Tell Emacs which Python to use
+  (setq python-shell-interpreter "/Users/Jacob.Cui1/projects/myemacs/.venv/bin/python"
+        lsp-pylsp-python-path "/Users/Jacob.Cui1/projects/myemacs/.venv/bin/python"
+        lsp-pyright-python-executable "/Users/Jacob.Cui1/projects/myemacs/.venv/bin/python")
 
-    ;; Markdown configuration - use pandoc for better code block rendering
-    (with-eval-after-load 'markdown-mode
-      (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
+  ;; Markdown configuration - use pandoc for better code block rendering
+  (with-eval-after-load 'markdown-mode
+    (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
 
-    ;; JSON mode configuration - use Tab to expand/fold in tree view
-    (defun my-json-tree-tab-handler (orig-fun &rest args)
-      "Intercept Tab in JSON tree mode to expand/fold instead of navigate."
-      (if (or (get-char-property (point) 'button)
-              (get-char-property (point) 'widget)
-              (widget-at (point)))
-          ;; If we're on a button/widget, press it instead of navigating
-          (progn
-            (message "Pressing widget at point")  ; Debug message
-            (widget-button-press (point)))
-        ;; Otherwise, do the normal forward-button behavior
-        (apply orig-fun args)))
+  ;; JSON mode configuration - use Tab to expand/fold in tree view
+  (defun my-json-tree-tab-handler (orig-fun &rest args)
+    "Intercept Tab in JSON tree mode to expand/fold instead of navigate."
+    (if (or (get-char-property (point) 'button)
+            (get-char-property (point) 'widget)
+            (widget-at (point)))
+        ;; If we're on a button/widget, press it instead of navigating
+        (progn
+          (message "Pressing widget at point")  ; Debug message
+          (widget-button-press (point)))
+      ;; Otherwise, do the normal forward-button behavior
+      (apply orig-fun args)))
 
-    (advice-add 'forward-button :around #'my-json-tree-tab-handler)
+  (advice-add 'forward-button :around #'my-json-tree-tab-handler)
 
-    ;; SQL mode configuration - MS SQL Server
-    (with-eval-after-load 'sql
-      ;; Set default port to 1433
-      (setq sql-port 1433)
-      ;; Use sqlcmd instead of osql (osql is not available on macOS)
-      (setq sql-ms-program "sqlcmd")
-      ;; sqlcmd options: -S server -U user -P password -d database
-      (setq sql-ms-options '("-S" "localhost,1433"))
+  ;; SQL mode configuration - MS SQL Server + LSP
+  ;; Load SQL mode immediately so connections are available
+  (require 'sql)
 
-      ;; Define saved SQL connections
-      ;; Usage: M-x sql-connect RET connection-name RET
-      (setq sql-connection-alist
-            '((my-mssql-local
-               (sql-product 'ms)
-               (sql-server "localhost,1433")
-               (sql-user "sa")                    ;; Change to your username
-               (sql-password "YourPassword123")   ;; Change to your password
-               (sql-database "master"))           ;; Change to your database
+  ;; Helper function to get password from authinfo
+  (defun my-sql-get-password (host port user)
+    "Get password from ~/.authinfo or ~/.authinfo.gpg"
+    (require 'auth-source)
+    (let ((auth-info (auth-source-search :host host
+                                         :port port
+                                         :user user
+                                         :require '(:secret))))
+      (if auth-info
+          (funcall (plist-get (car auth-info) :secret))
+        nil)))
 
-              ;; Add more connections here:
-              ;; (my-mssql-prod
-              ;;  (sql-product 'ms)
-              ;;  (sql-server "prod-server,1433")
-              ;;  (sql-user "username")
-              ;;  (sql-password "password")
-              ;;  (sql-database "mydb"))
-              )))
+  ;; Define saved SQL connections - MUST be outside with-eval-after-load
+  ;; Usage: M-x sql-connect RET connection-name RET
+  ;; Passwords are stored in ~/.authinfo or ~/.authinfo.gpg
+  ;; Note: sql-password uses a lambda so password is fetched at CONNECT time, not config load time
+  (setq sql-connection-alist
+        '((my-mssql-local
+           (sql-product 'ms)
+           (sql-server "localhost,1433")
+           (sql-user "sa")
+           (sql-database "master")
+           (sql-password (lambda () (my-sql-get-password "localhost" "1433" "sa"))))
 
-    ;; Persist kill-ring across Emacs sessions
-    (savehist-mode 1)
-    (setq savehist-additional-variables '(kill-ring search-ring regexp-search-ring)
-          savehist-file "~/.emacs.d/.savehist"
-          kill-ring-max 200                  ;; Keep more items in kill ring
-          savehist-save-minibuffer-history t)
-    )
+          (edchat-azure-dev
+           (sql-product 'ms)
+           (sql-server "nswedu-dev-da-edchat-default-sql.database.windows.net,1433")
+           (sql-user "edchatapi")
+           (sql-database "nswedu-dev-da-edchat-default-sqldb")
+           (sql-password (lambda () (my-sql-get-password "nswedu-dev-da-edchat-default-sql.database.windows.net" "1433" "edchatapi"))))
 
-;; Do not write anything past this comment. This is where Emacs will
-;; auto-generate custom variable definitions.
-(defun dotspacemacs/emacs-custom-settings ()
-  "Emacs custom settings.
+          ;; Add more connections here:
+           ;; (my-mssql-prod
+           ;;  (sql-product 'ms)
+           ;;  (sql-server "prod-server,1433")
+           ;;  (sql-user "myuser")
+           ;;  (sql-database "mydb")
+           ;;  (sql-password (my-sql-get-password "prod-server" "1433" "myuser")))
+           ))
+
+        (with-eval-after-load 'sql
+          ;; Set default port to 1433
+          (setq sql-port 1433)
+          ;; Use sqlcmd instead of osql (osql is not available on macOS)
+          (setq sql-ms-program "sqlcmd")
+          ;; sqlcmd options: -S server -U user -P password -d database
+          ;;(setq sql-ms-options '("-S" "localhost,1433"))
+          )
+
+        ;; LSP for SQL - enable sqls language server
+        (with-eval-after-load 'lsp-mode
+          (require 'lsp-sqls nil t)
+          ;; Enable LSP in SQL mode
+          (add-hook 'sql-mode-hook #'lsp-deferred)
+
+          ;; sqls configuration
+          ;; Install sqls with: go install github.com/sqls-server/sqls@latest
+          ;; Or on macOS: brew install sqls
+          (setq lsp-sqls-server (executable-find "sqls"))
+
+          ;; Connection configuration for sqls
+          ;; Configure in ~/.config/sqls/config.yml instead
+          (setq lsp-sqls-workspace-config-path nil))
+
+  ;; Persist kill-ring across Emacs sessions
+  (savehist-mode 1)
+  (setq savehist-additional-variables '(kill-ring search-ring regexp-search-ring)
+        savehist-file "~/.emacs.d/.savehist"
+        kill-ring-max 200                  ;; Keep more items in kill ring
+        savehist-save-minibuffer-history t)
+
+  ;; SQL Configuration
+  (load-file "~/projects/myemacs/sql-init-simple.el")
+  )
+
+  ;; Do not write anything past this comment. This is where Emacs will
+  ;; auto-generate custom variable definitions.
+  (defun dotspacemacs/emacs-custom-settings ()
+    "Emacs custom settings.
 This is an auto-generated function, do not modify its content directly, use
 Emacs customize menu instead.
 This function is called at the very end of Spacemacs initialization."
-  (custom-set-variables
-   ;; custom-set-variables was added by Custom.
-   ;; If you edit it by hand, you could mess it up, so be careful.
-   ;; Your init file should contain only one such instance.
-   ;; If there is more than one, they won't work right.
-   '(ai-code-cli "codex")
-   '(ns-alternate-modifier 'super)
-   '(ns-command-modifier 'meta)
-   '(ns-control-modifier 'control)
-   '(org-support-shift-select 'always)
-   '(package-selected-packages
-     '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
-                anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
-                avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
-                closql code-cells column-enforce-mode company company-anaconda
-                company-web concurrent ctable cython-mode dap-mode deferred
-                define-word devdocs diminish dired-quick-sort disable-mouse
-                dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
-                elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
-                evil-cleverparens evil-collection evil-easymotion evil-escape
-                evil-evilified-state evil-exchange evil-goggles evil-iedit-state
-                evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
-                evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
-                evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
-                expand-region eyebrowse fancy-battery flycheck flycheck-elsa
-                flycheck-package flycheck-pos-tip forge ggtags ghub git-link
-                git-messenger git-modes git-timemachine gitignore-templates
-                golden-ratio google-translate grizzl helm-ag helm-c-yasnippet
-                helm-comint helm-company helm-cscope helm-descbinds helm-ls-git
-                helm-lsp helm-make helm-mode-manager helm-org helm-projectile
-                helm-purpose helm-pydoc helm-swoop helm-xref hide-comnt
-                highlight-indentation highlight-numbers highlight-parentheses
-                hl-todo holy-mode htmlize hungry-delete hybrid-mode impatient-mode
-                import-js importmagic indent-guide info+ inspector js-doc js2-mode
-                js2-refactor json-reformat link-hint live-py-mode livid-mode llama
-                load-env-vars lorem-ipsum lsp-docker lsp-mode lsp-origami
-                lsp-pyright lsp-treemacs lsp-ui macrostep magit magit-section
-                markdown-mode multi-line multiple-cursors nameless nodejs-repl
-                nose npm-mode open-junk-file org org-superstar origami overseer
-                package-lint page-break-lines paradox password-generator pcre2el
-                pet pip-requirements pipenv pippel poetry popwin pos-tip
-                prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
-                python-pytest pythonic pyvenv quickrun rainbow-delimiters
-                reformatter restart-emacs ruff-format simple-httpd skewer-mode
-                smeargle space-doc spaceline spacemacs-purpose-popwin
-                spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
-                string-inflection symbol-overlay symon term-cursor tern toc-org
-                transient transient-dwim treemacs-evil treemacs-icons-dired
-                treemacs-magit treemacs-persp treemacs-projectile treepy
-                typescript-mode undo-fu-session uuidgen uv vi-tilde-fringe
-                volatile-highlights vundo web-beautify web-completion-data wgrep
-                winum with-editor writeroom-mode ws-butler xcscope yaml yaml-mode
-                yapfify yasnippet yasnippet-snippets)))
-  (custom-set-faces
-   ;; custom-set-faces was added by Custom.
-   ;; If you edit it by hand, you could mess it up, so be careful.
-   ;; Your init file should contain only one such instance.
-   ;; If there is more than one, they won't work right.
-   )
+    (custom-set-variables
+     ;; custom-set-variables was added by Custom.
+     ;; If you edit it by hand, you could mess it up, so be careful.
+     ;; Your init file should contain only one such instance.
+     ;; If there is more than one, they won't work right.
+     '(ai-code-cli "codex")
+     '(ns-alternate-modifier 'super)
+     '(ns-command-modifier 'meta)
+     '(ns-control-modifier 'control)
+     '(org-support-shift-select 'always)
+     '(package-selected-packages
+       '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
+                  anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
+                  avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
+                  closql code-cells column-enforce-mode company company-anaconda
+                  company-web concurrent ctable cython-mode dap-mode deferred
+                  define-word devdocs diminish dired-quick-sort disable-mouse
+                  dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
+                  elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
+                  evil-cleverparens evil-collection evil-easymotion evil-escape
+                  evil-evilified-state evil-exchange evil-goggles evil-iedit-state
+                  evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
+                  evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
+                  evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
+                  expand-region eyebrowse fancy-battery flycheck flycheck-elsa
+                  flycheck-package flycheck-pos-tip forge ggtags ghub git-link
+                  git-messenger git-modes git-timemachine gitignore-templates
+                  golden-ratio google-translate grizzl helm-ag helm-c-yasnippet
+                  helm-comint helm-company helm-cscope helm-descbinds helm-ls-git
+                  helm-lsp helm-make helm-mode-manager helm-org helm-projectile
+                  helm-purpose helm-pydoc helm-swoop helm-xref hide-comnt
+                  highlight-indentation highlight-numbers highlight-parentheses
+                  hl-todo holy-mode htmlize hungry-delete hybrid-mode impatient-mode
+                  import-js importmagic indent-guide info+ inspector js-doc js2-mode
+                  js2-refactor json-reformat link-hint live-py-mode livid-mode llama
+                  load-env-vars lorem-ipsum lsp-docker lsp-mode lsp-origami
+                  lsp-pyright lsp-treemacs lsp-ui macrostep magit magit-section
+                  markdown-mode multi-line multiple-cursors nameless nodejs-repl
+                  nose npm-mode open-junk-file org org-superstar origami overseer
+                  package-lint page-break-lines paradox password-generator pcre2el
+                  pet pip-requirements pipenv pippel poetry popwin pos-tip
+                  prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
+                  python-pytest pythonic pyvenv quickrun rainbow-delimiters
+                  reformatter restart-emacs ruff-format simple-httpd skewer-mode
+                  smeargle space-doc spaceline spacemacs-purpose-popwin
+                  spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
+                  string-inflection symbol-overlay symon term-cursor tern toc-org
+                  transient transient-dwim treemacs-evil treemacs-icons-dired
+                  treemacs-magit treemacs-persp treemacs-projectile treepy
+                  typescript-mode undo-fu-session uuidgen uv vi-tilde-fringe
+                  volatile-highlights vundo web-beautify web-completion-data wgrep
+                  winum with-editor writeroom-mode ws-butler xcscope yaml yaml-mode
+                  yapfify yasnippet yasnippet-snippets))
+    (custom-set-faces
+     ;; custom-set-faces was added by Custom.
+     ;; If you edit it by hand, you could mess it up, so be careful.
+     ;; Your init file should contain only one such instance.
+     ;; If there is more than one, they won't work right.
+     )
+    )
   )
