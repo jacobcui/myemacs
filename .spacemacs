@@ -230,7 +230,8 @@ It should only modify the values of Spacemacs settings."
                                :width normal)
 
    ;; Default icons font, it can be `all-the-icons' or `nerd-icons'.
-   dotspacemacs-default-icons-font 'all-the-icons
+   ;; doom-modeline icons use nerd-icons (Symbols Nerd Font Mono).
+   dotspacemacs-default-icons-font 'nerd-icons
 
    ;; The leader key (default "SPC")
    dotspacemacs-leader-key "SPC"
@@ -852,7 +853,7 @@ This function is called at the very end of Spacemacs initialization."
      '(ns-control-modifier 'control)
      '(org-support-shift-select 'always)
      '(package-selected-packages
-       '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
+       '(ace-link add-node-modules-path aggressive-indent aider
                   anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
                   avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
                   closql code-cells column-enforce-mode company company-anaconda
