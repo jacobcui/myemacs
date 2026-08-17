@@ -742,19 +742,25 @@ before packages are loaded."
     (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
 
   ;; JSON mode configuration - use Tab to expand/fold in tree view
-  (defun my-json-tree-tab-handler (orig-fun &rest args)
-    "Intercept Tab in JSON tree mode to expand/fold instead of navigate."
+  ;; NOTE: Do NOT advise `forward-button' globally. It is a core function
+  ;; used throughout Emacs (magit, help, treemacs, redisplay timers, ...),
+  ;; and calling `widget-button-press' from inside that advice can re-enter
+  ;; `forward-button', causing infinite recursion
+  ;; ("Lisp nesting exceeds max-lisp-eval-depth", often from a timer on
+  ;; buffer revert). Instead, bind Tab locally only in widget buffers.
+  (defun my-json-tree-tab (&optional n)
+    "In JSON/widget tree buffers: press the widget at point, else navigate."
+    (interactive "p")
     (if (or (get-char-property (point) 'button)
             (get-char-property (point) 'widget)
             (widget-at (point)))
-        ;; If we're on a button/widget, press it instead of navigating
-        (progn
-          (message "Pressing widget at point")  ; Debug message
-          (widget-button-press (point)))
-      ;; Otherwise, do the normal forward-button behavior
-      (apply orig-fun args)))
+        (widget-button-press (point))
+      (forward-button (or n 1))))
 
-  (advice-add 'forward-button :around #'my-json-tree-tab-handler)
+  (with-eval-after-load 'json-mode
+    (add-hook 'json-mode-hook
+              (lambda ()
+                (local-set-key (kbd "TAB") #'my-json-tree-tab))))
 
   ;; SQL mode configuration - MS SQL Server + LSP
   ;; Load SQL mode immediately so connections are available
@@ -931,7 +937,7 @@ This function is called at the very end of Spacemacs initialization."
                   typescript-mode undo-fu-session uuidgen uv vi-tilde-fringe
                   volatile-highlights vundo web-beautify web-completion-data wgrep
                   winum with-editor writeroom-mode ws-butler xcscope yaml yaml-mode
-                  yapfify yasnippet yasnippet-snippets))
+                  yapfify yasnippet yasnippet-snippets)))
     (custom-set-faces
      ;; custom-set-faces was added by Custom.
      ;; If you edit it by hand, you could mess it up, so be careful.
@@ -939,4 +945,3 @@ This function is called at the very end of Spacemacs initialization."
      ;; If there is more than one, they won't work right.
      )
     )
-  )
