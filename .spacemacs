@@ -57,8 +57,13 @@ This function should only modify configuration layer settings."
    ;; `dotspacemacs/user-config'. To use a local version of a package, use the
    ;; `:location' property: '(your-package :location "~/path/to/your-package/")
    ;; Also include the dependencies as they will not be resolved automatically.
+   ;; NOTE: `compat' is pinned explicitly because the nightly magit/forge
+   ;; require compat 31 (for `set-local' etc.); without it Emacs falls back
+   ;; to the too-old built-in compat and magit-status (SPC g s) fails with
+   ;; "Symbol's function definition is void: set-local".
    dotspacemacs-additional-packages '(json-mode
-                                      exec-path-from-shell)
+                                      exec-path-from-shell
+                                      compat)
 
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()
