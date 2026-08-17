@@ -681,20 +681,14 @@ before packages are loaded."
           (apply orig-fun args))))
     (advice-add 'lsp--warn-no-such-client :around #'lsp--warn-no-such-client-quiet)
 
-    ;; Completely disable these clients by making LSP think they don't exist.
-    ;; NOTE: the advice function MUST have a name distinct from the function
-    ;; it advises. Naming it `lsp--filter-clients' redefined the real
-    ;; function AND advised it with itself, so `orig-fun' pointed back at the
-    ;; wrapper -> infinite recursion ("Lisp nesting exceeds
-    ;; max-lisp-eval-depth", e.g. from a redisplay timer on buffer revert).
-    (defun my-lsp-filter-clients (orig-fun &rest args)
-      "Filter out unwanted LSP clients."
-      (let ((clients (apply orig-fun args)))
-        (seq-remove (lambda (client)
-                      (memq (lsp--client-server-id client)
-                            '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)))
-                    clients)))
-    (advice-add 'lsp--filter-clients :around #'my-lsp-filter-clients)
+    ;; NOTE: Do NOT advise `lsp--filter-clients'. In lsp-mode it is a plain
+    ;; helper `(lsp--filter-clients PRED)' that returns clients matching a
+    ;; predicate -- NOT an advisable "return the client list" hook. Advising
+    ;; it :around (and, in the original code, naming the advice the same as the
+    ;; function) clobbered the real definition and caused infinite recursion
+    ;; ("Lisp nesting exceeds max-lisp-eval-depth" on buffer revert).
+    ;; Disabling unwanted servers is already handled correctly above by
+    ;; `lsp-disabled-clients', which is the officially supported mechanism.
 
     ;; Also prevent LSP from checking if these executables exist
     (defun my-lsp-resolve-final-command (orig-fun command &rest args)
