@@ -636,8 +636,14 @@ before packages are loaded."
 
   (add-hook 'org-mode-hook #'my-org-mode-keys)
 
-  ;; Initialize exec-path-from-shell for nvm support
+  ;; Initialize exec-path-from-shell for nvm support.
+  ;; Use a LOGIN but NON-interactive shell (drop the default "-i"): sourcing
+  ;; the full interactive ~/.zshrc (nvm, completions, ...) took ~1.3s on every
+  ;; startup, while a login-only shell still exposes the PATH we need in
+  ;; well under 0.1s. Only import the vars Emacs actually needs.
   (when (memq window-system '(mac ns x))
+    (setq exec-path-from-shell-arguments '("-l")
+          exec-path-from-shell-variables '("PATH" "MANPATH" "NVM_DIR"))
     (exec-path-from-shell-initialize))
 
   ;; macOS: only emoji need a fontset hint here. Modeline icons come from
@@ -672,14 +678,10 @@ before packages are loaded."
           lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
           lsp-log-max nil)  ;; Disable logging to reduce spam
 
-    ;; Suppress the "servers support current file but do not have automatic installation" message
-    (defun lsp--warn-no-such-client-quiet (orig-fun &rest args)
-      "Suppress LSP server installation warnings for disabled clients."
-      (let ((clients (car args)))
-        ;; Only show warning if it's not one of our disabled servers
-        (unless (seq-intersection clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls))
-          (apply orig-fun args))))
-    (advice-add 'lsp--warn-no-such-client :around #'lsp--warn-no-such-client-quiet)
+    ;; NOTE: The old `lsp--warn-no-such-client' advice was removed: that
+    ;; function does not exist in current lsp-mode, so the advice was dead
+    ;; code. The "servers support current file..." warning is already
+    ;; silenced by `lsp-warn-no-matched-clients' set to nil above.
 
     ;; NOTE: Do NOT advise `lsp--filter-clients'. In lsp-mode it is a plain
     ;; helper `(lsp--filter-clients PRED)' that returns clients matching a
