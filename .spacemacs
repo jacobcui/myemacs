@@ -833,6 +833,41 @@ before packages are loaded."
 
   ;; SQL Configuration
   (load-file "~/projects/myemacs/sql-init-simple.el")
+
+  ;; Fast viewport scroll (like mouse wheel): move the WINDOW N lines while
+  ;; keeping the cursor at the same screen position. Default step = 6 lines.
+  ;; C-e / C-y (evil-scroll-line-up/down) only move 1 line and have no step var,
+  ;; so these wrappers give a bigger, mouse-wheel-like jump.
+  (defvar my-scroll-fast-lines 6
+    "Number of lines the fast scroll commands move per keypress.")
+
+  (defun my-scroll-fast-up (&optional n)
+    "Scroll text UP (window shows later lines) by N lines (default `my-scroll-fast-lines')."
+    (interactive "P")
+    (scroll-up (if n (prefix-numeric-value n) my-scroll-fast-lines)))
+
+  (defun my-scroll-fast-down (&optional n)
+    "Scroll text DOWN (window shows earlier lines) by N lines (default `my-scroll-fast-lines')."
+    (interactive "P")
+    (scroll-down (if n (prefix-numeric-value n) my-scroll-fast-lines)))
+
+  ;; Keep the cursor at the same screen position across these scrolls, and
+  ;; allow the window to reach the very top/bottom of the buffer.
+  (setq scroll-preserve-screen-position t
+        scroll-error-top-bottom t)
+
+  ;; Bind Cmd/Meta Up/Down (Command = Meta per ns-command-modifier below).
+  ;; Global so it works in every evil state and non-evil buffers alike.
+  (global-set-key (kbd "M-<up>")   #'my-scroll-fast-down) ;; show earlier lines
+  (global-set-key (kbd "M-<down>") #'my-scroll-fast-up)   ;; show later lines
+
+  ;; Also bind in evil normal/visual/motion so nothing shadows them there.
+  (with-eval-after-load 'evil
+    (dolist (map (list evil-normal-state-map
+                       evil-visual-state-map
+                       evil-motion-state-map))
+      (define-key map (kbd "M-<up>")   #'my-scroll-fast-down)
+      (define-key map (kbd "M-<down>") #'my-scroll-fast-up)))
   )
 
   ;; Do not write anything past this comment. This is where Emacs will
