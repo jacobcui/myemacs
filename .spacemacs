@@ -831,11 +831,10 @@ before packages are loaded."
         kill-ring-max 200                  ;; Keep more items in kill ring
         savehist-save-minibuffer-history t)
 
-  ;; SQL Configuration (optional file; guard so a missing file can't abort
-  ;; the rest of user-config, e.g. the scroll bindings below)
-  (let ((my-sql-init "~/projects/myemacs/sql-init-simple.el"))
-    (when (file-exists-p my-sql-init)
-      (load-file my-sql-init)))
+  ;; SQL configuration is defined inline above (sql-connection-alist,
+  ;; my-sql-get-password, sqlcmd, and the sqls LSP hookup). The old
+  ;; sql-init-simple.el load-file was removed as that file no longer exists
+  ;; and its setup is fully covered here.
 
   ;; Fast viewport scroll (like mouse wheel): move the WINDOW N lines while
   ;; keeping the cursor at the same screen position. Default step = 6 lines.
