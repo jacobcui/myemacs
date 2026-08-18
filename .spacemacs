@@ -804,37 +804,43 @@ before packages are loaded."
            (sql-password (lambda () (my-sql-get-password "nswedu-dev-da-edchat-default-sql.database.windows.net" "1433" "edchatapi"))))
 
           ;; Add more connections here:
-           ;; (my-mssql-prod
-           ;;  (sql-product 'ms)
-           ;;  (sql-server "prod-server,1433")
-           ;;  (sql-user "myuser")
-           ;;  (sql-database "mydb")
-           ;;  (sql-password (my-sql-get-password "prod-server" "1433" "myuser")))
-           ))
+          ;; (my-mssql-prod
+          ;;  (sql-product 'ms)
+          ;;  (sql-server "prod-server,1433")
+          ;;  (sql-user "myuser")
+          ;;  (sql-database "mydb")
+          ;;  (sql-password (my-sql-get-password "prod-server" "1433" "myuser")))
+          ))
 
-        (with-eval-after-load 'sql
-          ;; Set default port to 1433
-          (setq sql-port 1433)
-          ;; Use sqlcmd instead of osql (osql is not available on macOS)
-          (setq sql-ms-program "sqlcmd")
-          ;; sqlcmd options: -S server -U user -P password -d database
-          ;;(setq sql-ms-options '("-S" "localhost,1433"))
-          )
+  (with-eval-after-load 'sql
+    ;; Set default port to 1433
+    (setq sql-port 1433)
+    ;; Use sqlcmd instead of osql (osql is not available on macOS)
+    (setq sql-ms-program "sqlcmd")
+    ;; sqlcmd options: -S server -U user -P password -d database
+    ;;(setq sql-ms-options '("-S" "localhost,1433"))
 
-        ;; LSP for SQL - enable sqls language server
-        (with-eval-after-load 'lsp-mode
-          (require 'lsp-sqls nil t)
-          ;; Enable LSP in SQL mode
-          (add-hook 'sql-mode-hook #'lsp-deferred)
+    ;; Auto-append the MS SQL batch terminator (GO) to every statement
+    ;; sent with C-c C-c / sql-send-*. Without GO, sqlcmd only queues the
+    ;; text and never executes it (you'd just see "Process mark set").
+    ;; `t' uses the product's terminator (for `ms' this is GO); it is not
+    ;; added again if your text already ends with GO.
+    (setq sql-send-terminator t))
 
-          ;; sqls configuration
-          ;; Install sqls with: go install github.com/sqls-server/sqls@latest
-          ;; Or on macOS: brew install sqls
-          (setq lsp-sqls-server (executable-find "sqls"))
+  ;; LSP for SQL - enable sqls language server
+  (with-eval-after-load 'lsp-mode
+    (require 'lsp-sqls nil t)
+    ;; Enable LSP in SQL mode
+    (add-hook 'sql-mode-hook #'lsp-deferred)
 
-          ;; Connection configuration for sqls
-          ;; Configure in ~/.config/sqls/config.yml instead
-          (setq lsp-sqls-workspace-config-path nil))
+    ;; sqls configuration
+    ;; Install sqls with: go install github.com/sqls-server/sqls@latest
+    ;; Or on macOS: brew install sqls
+    (setq lsp-sqls-server (executable-find "sqls"))
+
+    ;; Connection configuration for sqls
+    ;; Configure in ~/.config/sqls/config.yml instead
+    (setq lsp-sqls-workspace-config-path nil))
 
   ;; Persist kill-ring across Emacs sessions
   (savehist-mode 1)
@@ -884,70 +890,158 @@ before packages are loaded."
       (define-key map (kbd "M-<down>") #'my-scroll-fast-up)))
   )
 
-  ;; Do not write anything past this comment. This is where Emacs will
-  ;; auto-generate custom variable definitions.
-  (defun dotspacemacs/emacs-custom-settings ()
-    "Emacs custom settings.
+;; Do not write anything past this comment. This is where Emacs will
+;; auto-generate custom variable definitions.
+(defun dotspacemacs/emacs-custom-settings ()
+  "Emacs custom settings.
 This is an auto-generated function, do not modify its content directly, use
 Emacs customize menu instead.
 This function is called at the very end of Spacemacs initialization."
-    (custom-set-variables
-     ;; custom-set-variables was added by Custom.
-     ;; If you edit it by hand, you could mess it up, so be careful.
-     ;; Your init file should contain only one such instance.
-     ;; If there is more than one, they won't work right.
-     '(ai-code-cli "codex")
-     '(ns-alternate-modifier 'super)
-     '(ns-command-modifier 'meta)
-     '(ns-control-modifier 'control)
-     '(org-support-shift-select 'always)
-     '(package-selected-packages
-       '(ace-link add-node-modules-path aggressive-indent aider
-                  anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
-                  avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
-                  closql code-cells column-enforce-mode company company-anaconda
-                  company-web concurrent ctable cython-mode dap-mode deferred
-                  define-word devdocs diminish dired-quick-sort disable-mouse
-                  dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
-                  elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
-                  evil-cleverparens evil-collection evil-easymotion evil-escape
-                  evil-evilified-state evil-exchange evil-goggles evil-iedit-state
-                  evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
-                  evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
-                  evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
-                  expand-region eyebrowse fancy-battery flycheck flycheck-elsa
-                  flycheck-package flycheck-pos-tip forge ggtags ghub git-link
-                  git-messenger git-modes git-timemachine gitignore-templates
-                  golden-ratio google-translate grizzl helm-ag helm-c-yasnippet
-                  helm-comint helm-company helm-cscope helm-descbinds helm-ls-git
-                  helm-lsp helm-make helm-mode-manager helm-org helm-projectile
-                  helm-purpose helm-pydoc helm-swoop helm-xref hide-comnt
-                  highlight-indentation highlight-numbers highlight-parentheses
-                  hl-todo holy-mode htmlize hungry-delete hybrid-mode impatient-mode
-                  import-js importmagic indent-guide info+ inspector js-doc js2-mode
-                  js2-refactor json-reformat link-hint live-py-mode livid-mode llama
-                  load-env-vars lorem-ipsum lsp-docker lsp-mode lsp-origami
-                  lsp-pyright lsp-treemacs lsp-ui macrostep magit magit-section
-                  markdown-mode multi-line multiple-cursors nameless nodejs-repl
-                  nose npm-mode open-junk-file org org-superstar origami overseer
-                  package-lint page-break-lines paradox password-generator pcre2el
-                  pet pip-requirements pipenv pippel poetry popwin pos-tip
-                  prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
-                  python-pytest pythonic pyvenv quickrun rainbow-delimiters
-                  reformatter restart-emacs ruff-format simple-httpd skewer-mode
-                  smeargle space-doc spaceline spacemacs-purpose-popwin
-                  spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
-                  string-inflection symbol-overlay symon term-cursor tern toc-org
-                  transient transient-dwim treemacs-evil treemacs-icons-dired
-                  treemacs-magit treemacs-persp treemacs-projectile treepy
-                  typescript-mode undo-fu-session uuidgen uv vi-tilde-fringe
-                  volatile-highlights vundo web-beautify web-completion-data wgrep
-                  winum with-editor writeroom-mode ws-butler xcscope yaml yaml-mode
-                  yapfify yasnippet yasnippet-snippets)))
-    (custom-set-faces
-     ;; custom-set-faces was added by Custom.
-     ;; If you edit it by hand, you could mess it up, so be careful.
-     ;; Your init file should contain only one such instance.
-     ;; If there is more than one, they won't work right.
-     )
-    )
+  (custom-set-variables
+   ;; custom-set-variables was added by Custom.
+   ;; If you edit it by hand, you could mess it up, so be careful.
+   ;; Your init file should contain only one such instance.
+   ;; If there is more than one, they won't work right.
+   '(ai-code-cli "codex")
+   '(ns-alternate-modifier 'super)
+   '(ns-command-modifier 'meta)
+   '(ns-control-modifier 'control)
+   '(org-support-shift-select 'always)
+   '(package-selected-packages
+     '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
+                anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
+                avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
+                closql code-cells column-enforce-mode company company-anaconda
+                company-web concurrent ctable cython-mode dap-mode deferred
+                define-word devdocs diminish dired-quick-sort disable-mouse
+                dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
+                elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
+                evil-cleverparens evil-collection evil-easymotion evil-escape
+                evil-evilified-state evil-exchange evil-goggles evil-iedit-state
+                evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
+                evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
+                evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
+                expand-region eyebrowse fancy-battery flycheck flycheck-elsa
+                flycheck-package flycheck-pos-tip forge ggtags ghub git-link
+                git-messenger git-modes git-timemachine gitignore-templates
+                golden-ratio google-translate gptel grizzl helm-ag
+                helm-c-yasnippet helm-comint helm-company helm-cscope
+                helm-descbinds helm-ls-git helm-lsp helm-make helm-mode-manager
+                helm-org helm-projectile helm-purpose helm-pydoc helm-swoop
+                helm-xref hide-comnt highlight-indentation highlight-numbers
+                highlight-parentheses hl-todo holy-mode htmlize hungry-delete
+                hybrid-mode impatient-mode import-js importmagic indent-guide
+                info+ inspector js-doc js2-mode js2-refactor json-reformat
+                link-hint lisp-chat live-py-mode livid-mode llama load-env-vars
+                lorem-ipsum lsp-docker lsp-mode lsp-origami lsp-pyright
+                lsp-treemacs lsp-ui macrostep magit magit-section markdown-mode
+                minesweeper multi-line multiple-cursors nameless nodejs-repl nose
+                npm-mode open-junk-file org org-superstar origami overseer
+                package-lint page-break-lines paradox password-generator pcre2el
+                pet pip-requirements pipenv pippel poetry popwin pos-tip
+                prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
+                python-pytest pythonic pyvenv quickrun rainbow-delimiters
+                reformatter restart-emacs ruff-format simple-httpd skewer-mode
+                smeargle space-doc spaceline spacemacs-purpose-popwin
+                spacemacs-whitespace-cleanup sphinx-doc string-edit-at-point
+                string-inflection symbol-overlay symon term-cursor tern tetris-60
+                toc-org transient transient-dwim treemacs-evil
+                treemacs-icons-dired treemacs-magit treemacs-persp
+                treemacs-projectile treepy typescript-mode undo-fu-session uuidgen
+                uv vi-tilde-fringe volatile-highlights vundo web-beautify
+                web-completion-data wgrep winum with-editor writeroom-mode
+                ws-butler xcscope yaml yaml-mode yapfify yasnippet
+                yasnippet-snippets)))
+  (custom-set-faces
+   ;; custom-set-faces was added by Custom.
+   ;; If you edit it by hand, you could mess it up, so be careful.
+   ;; Your init file should contain only one such instance.
+   ;; If there is more than one, they won't work right.
+   )
+  ;; ------------------------------------------------------------------
+  ;; Minesweeper: start zoomed in and render the board with square cells
+  ;; ------------------------------------------------------------------
+  ;; 1. The minesweeper buffer opens at the default font size, which is
+  ;;    tiny.  We zoom the buffer with `text-scale-increase' (the same
+  ;;    mechanism as SPC z x +) every time the game starts.
+  ;; 2. Each cell is one character, and characters are much taller than
+  ;;    wide (JetBrains Mono: line 1.32em vs. char 0.6em), so a 10x10
+  ;;    board renders as a tall rectangle.  We fix this by displaying
+  ;;    each cell as "digit + one space" using a *display* text property.
+  ;;    That is purely visual: the buffer still holds one character per
+  ;;    cell, so all of the package's position arithmetic keeps working
+  ;;    after two small advices that undo the doubled display column.
+  (defvar my-minesweeper-zoom-steps 4
+    "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
+Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
+  (defvar my-minesweeper-cell-pad 1
+    "Extra display spaces appended after each minesweeper cell character.
+1 makes each cell two characters wide, which makes a 10x10 board ~square
+with JetBrains Mono.  Increase it for wider cells.")
+  (defvar my-minesweeper-square-font nil
+    "Optional font family for the minesweeper buffer, e.g. \"Menlo\" or
+\"SF Mono\" (their lower line-height/char-width ratio lands the cells
+even closer to square).  nil = use your default font.")
+  (defvar my-minesweeper-font-remap nil
+    "Internal: face-remap cookie for `my-minesweeper-square-font'.")
+  (defvar my-minesweeper-installed nil
+    "Internal: whether the minesweeper advices have been installed.")
+
+  (defun my/minesweeper-pad-cell (val)
+    "After `minesweeper-insert-value' inserts a cell character, render it
+as the character followed by `my-minesweeper-cell-pad' spaces."
+    (put-text-property (1- (point)) (point) 'display
+                       (concat (char-to-string val)
+                               (make-string my-minesweeper-cell-pad ?\s))))
+
+  (defun my/minesweeper-position (orig &rest args)
+    "Around-advice for `minesweeper-position': divide the column by the
+number of display columns each cell occupies (doubled by the padding),
+and recompute `in-bounds' with the corrected column."
+    (let ((pos (apply orig args)))
+      (setcar (cdr pos) (/ (cadr pos) (1+ my-minesweeper-cell-pad)))
+      (setcar (cddr pos) (minesweeper-in-bounds (car pos) (cadr pos)))
+      pos))
+
+  (defun my/minesweeper-next-line ()
+    "Like `minesweeper-next-line', but stay in the same cell column."
+    (interactive)
+    (when (< (line-number-at-pos) *minesweeper-board-height*)
+      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
+        (forward-line)
+        (forward-char column))))
+
+  (defun my/minesweeper-previous-line ()
+    "Like `previous-line', but stay in the same cell column."
+    (interactive)
+    (when (> (line-number-at-pos) 1)
+      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
+        (forward-line -1)
+        (forward-char column))))
+
+  (defun my/minesweeper-setup ()
+    "Buffer-local setup run whenever the minesweeper buffer is entered."
+    (when (display-graphic-p)
+      (let ((current (or (bound-and-true-p text-scale-mode-amount) 0)))
+        (when (< current my-minesweeper-zoom-steps)
+          (text-scale-increase (- my-minesweeper-zoom-steps current)))))
+    (when (bound-and-true-p my-minesweeper-font-remap)
+      (face-remap-remove-relative my-minesweeper-font-remap)
+      (setq my-minesweeper-font-remap nil))
+    (when my-minesweeper-square-font
+      (setq my-minesweeper-font-remap
+            (face-remap-add-relative 'default :family my-minesweeper-square-font)))
+    (setq-local line-spacing nil)
+    (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
+    (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
+    (when (fboundp 'evil-define-key)
+      (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)))
+
+  (with-eval-after-load 'minesweeper
+    (unless my-minesweeper-installed
+      (setq my-minesweeper-installed t)
+      (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
+      (advice-add 'minesweeper-position :around #'my/minesweeper-position)
+      (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
+      (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)))
+  )
