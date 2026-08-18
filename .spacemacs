@@ -63,7 +63,11 @@ This function should only modify configuration layer settings."
    ;; "Symbol's function definition is void: set-local".
    dotspacemacs-additional-packages '(json-mode
                                       exec-path-from-shell
-                                      compat)
+                                      compat
+                                      ;; Keep minesweeper installed: with
+                                      ;; dotspacemacs-install-packages 'used-only,
+                                      ;; undeclared packages get deleted at startup.
+                                      minesweeper)
 
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()

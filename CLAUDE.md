@@ -145,6 +145,7 @@ connections:
 
 ### Minesweeper Configuration
 
+- **Package kept installed**: `minesweeper` is declared in `dotspacemacs-additional-packages`. With `dotspacemacs-install-packages 'used-only`, Spacemacs deletes any installed package that isn't declared by a layer or listed there — that's why the package used to vanish from `~/.emacs.d/elpa` on restart.
 - **Bigger font on start**: The minesweeper buffer is zoomed automatically via `text-scale-increase` (same mechanism as `SPC z x` +). Controlled by `my-minesweeper-zoom-steps` (default 4, ≈2.1x zoom).
 - **Square board**: Characters are taller than wide (JetBrains Mono line 1.32em vs. char 0.6em), so a 10x10 board renders as a tall rectangle. Fixed by displaying each cell as "digit + one space" through a *display* text property (purely visual — the buffer still holds one character per cell). Controlled by `my-minesweeper-cell-pad` (default 1). The digit carries a `cursor` property so the point cursor sits on the cell itself, not on the padding space. Requires two small advices that halve the doubled display column: `my/minesweeper-position` and `my/minesweeper-next-line`, plus `my/minesweeper-previous-line` bound to `p`/`C-p`/evil `k`.
 - **Optional square font**: Set `my-minesweeper-square-font` (e.g. `"Menlo"` or `"SF Mono"`) for even closer-to-square cells.
