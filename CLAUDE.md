@@ -146,7 +146,7 @@ connections:
 ### Minesweeper Configuration
 
 - **Bigger font on start**: The minesweeper buffer is zoomed automatically via `text-scale-increase` (same mechanism as `SPC z x` +). Controlled by `my-minesweeper-zoom-steps` (default 4, ≈2.1x zoom).
-- **Square board**: Characters are taller than wide (JetBrains Mono line 1.32em vs. char 0.6em), so a 10x10 board renders as a tall rectangle. Fixed by displaying each cell as "digit + one space" through a *display* text property (purely visual — the buffer still holds one character per cell). Controlled by `my-minesweeper-cell-pad` (default 1). Requires two small advices that halve the doubled display column: `my/minesweeper-position` and `my/minesweeper-next-line`, plus `my/minesweeper-previous-line` bound to `p`/`C-p`/evil `k`.
+- **Square board**: Characters are taller than wide (JetBrains Mono line 1.32em vs. char 0.6em), so a 10x10 board renders as a tall rectangle. Fixed by displaying each cell as "digit + one space" through a *display* text property (purely visual — the buffer still holds one character per cell). Controlled by `my-minesweeper-cell-pad` (default 1). The digit carries a `cursor` property so the point cursor sits on the cell itself, not on the padding space. Requires two small advices that halve the doubled display column: `my/minesweeper-position` and `my/minesweeper-next-line`, plus `my/minesweeper-previous-line` bound to `p`/`C-p`/evil `k`.
 - **Optional square font**: Set `my-minesweeper-square-font` (e.g. `"Menlo"` or `"SF Mono"`) for even closer-to-square cells.
 - All setup lives in the "Minesweeper" block at the end of `dotspacemacs/user-config` in `.spacemacs`.
 

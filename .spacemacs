@@ -989,9 +989,12 @@ even closer to square).  nil = use your default font.")
 
   (defun my/minesweeper-pad-cell (val)
     "After `minesweeper-insert-value' inserts a cell character, render it
-as the character followed by `my-minesweeper-cell-pad' spaces."
+as the character followed by `my-minesweeper-cell-pad' spaces.
+
+The digit carries a `cursor' property so the point cursor is drawn on
+the cell character itself, not on the trailing padding space."
     (put-text-property (1- (point)) (point) 'display
-                       (concat (char-to-string val)
+                       (concat (propertize (char-to-string val) 'cursor t)
                                (make-string my-minesweeper-cell-pad ?\s))))
 
   (defun my/minesweeper-position (orig &rest args)
