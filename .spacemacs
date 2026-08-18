@@ -63,6 +63,7 @@ This function should only modify configuration layer settings."
    ;; "Symbol's function definition is void: set-local".
    dotspacemacs-additional-packages '(json-mode
                                       exec-path-from-shell
+                                      mermaid-mode
                                       compat
                                       ;; Keep minesweeper installed: with
                                       ;; dotspacemacs-install-packages 'used-only,
@@ -751,6 +752,45 @@ before packages are loaded."
   (with-eval-after-load 'markdown-mode
     (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
 
+  ;; Mermaid diagram rendering. Uses the `mmdc' CLI (mermaid-cli) installed via
+  ;; `npm install -g @mermaid-js/mermaid-cli'. exec-path-from-shell (above) puts
+  ;; the nvm bin dir on PATH so Emacs can find mmdc.
+  (with-eval-after-load 'mermaid-mode
+    ;; Absolute path avoids depending on PATH resolution inside Emacs.
+    (setq mermaid-mmdc-location "/Users/Jacob.Cui1/.nvm/versions/node/v24.13.1/bin/mmdc")
+    ;; Render output as SVG (crisper than the default PNG).
+    (setq mermaid-output-format ".svg"))
+
+  ;; In markdown buffers, render the ```mermaid``` block at point to an image
+  ;; and open it. `C-c C-c m' extracts the fenced block, runs mmdc, opens result.
+  (with-eval-after-load 'markdown-mode
+    (defun my/markdown-render-mermaid-at-point ()
+      "Render the fenced ```mermaid``` code block at point via mmdc and open it."
+      (interactive)
+      (require 'mermaid-mode)
+      (save-excursion
+        (let* ((lang (markdown-code-block-lang)))
+          (unless (and lang (string-match-p "mermaid" lang))
+            (user-error "Point is not inside a ```mermaid``` block"))
+          (let* ((bounds (markdown-get-enclosing-fenced-block-construct))
+                 ;; bounds is (begin lang-line-end code-begin code-end end ...)
+                 (code-beg (save-excursion (goto-char (nth 0 bounds))
+                                           (forward-line 1) (point)))
+                 (code-end (save-excursion (goto-char (nth 1 bounds))
+                                           (forward-line 0) (point)))
+                 (code (buffer-substring-no-properties code-beg code-end))
+                 (tmp-in (make-temp-file "mermaid-" nil ".mmd" code))
+                 (out (concat (file-name-sans-extension tmp-in)
+                              (or (bound-and-true-p mermaid-output-format) ".svg")))
+                 (mmdc (or (bound-and-true-p mermaid-mmdc-location) "mmdc")))
+            (message "Rendering mermaid with %s ..." mmdc)
+            (if (zerop (call-process mmdc nil "*mermaid*" nil "-i" tmp-in "-o" out))
+                (find-file-other-window out)
+              (pop-to-buffer "*mermaid*")
+              (user-error "mmdc failed; see *mermaid* buffer"))))))
+    (define-key markdown-mode-map (kbd "C-c C-c m")
+                #'my/markdown-render-mermaid-at-point))
+
   ;; JSON mode configuration - use Tab to expand/fold in tree view
   ;; NOTE: Do NOT advise `forward-button' globally. It is a core function
   ;; used throughout Emacs (magit, help, treemacs, redisplay timers, ...),
@@ -892,6 +932,19 @@ before packages are loaded."
                        evil-motion-state-map))
       (define-key map (kbd "M-<up>")   #'my-scroll-fast-down)
       (define-key map (kbd "M-<down>") #'my-scroll-fast-up)))
+
+  ;; DSH Emacs plugin (DeepSeek Harness client) — see ~/projects/dh-plugin-emacs/README.md
+  ;; Guarded so the config still loads on machines without the plugin checkout.
+  (let ((dsh-plugin-dir (expand-file-name "~/projects/dh-plugin-emacs")))
+    (when (file-directory-p dsh-plugin-dir)
+      (add-to-list 'load-path dsh-plugin-dir)
+      (require 'dsh-emacs)               ;; core: connection + conversation
+      (require 'dsh-emacs-conversation)  ;; conversation buffer rendering
+      (require 'dsh-emacs-bridge)        ;; session management (list/resume/archive/history)
+      (require 'dsh-emacs-treemacs)      ;; left-side session/workspace tree (needs treemacs)
+      ;; Point at the checkouts (defaults, made explicit)
+      (setq dsh-emacs-project-root "~/projects/dh-plugin-emacs"
+            dsh-emacs-harness-repo "~/projects/deepseek-harness")))
   )
 
 ;; Do not write anything past this comment. This is where Emacs will
@@ -939,10 +992,10 @@ This function is called at the very end of Spacemacs initialization."
                 link-hint lisp-chat live-py-mode livid-mode llama load-env-vars
                 lorem-ipsum lsp-docker lsp-mode lsp-origami lsp-pyright
                 lsp-treemacs lsp-ui macrostep magit magit-section markdown-mode
-                minesweeper multi-line multiple-cursors nameless nodejs-repl nose
-                npm-mode open-junk-file org org-superstar origami overseer
-                package-lint page-break-lines paradox password-generator pcre2el
-                pet pip-requirements pipenv pippel poetry popwin pos-tip
+                mermaid-mode minesweeper multi-line multiple-cursors nameless
+                nodejs-repl nose npm-mode open-junk-file org org-superstar origami
+                overseer package-lint page-break-lines paradox password-generator
+                pcre2el pet pip-requirements pipenv pippel poetry popwin pos-tip
                 prettier-js py-isort py-yapf pydoc pyenv-mode pylookup
                 python-pytest pythonic pyvenv quickrun rainbow-delimiters
                 reformatter restart-emacs ruff-format simple-httpd skewer-mode
@@ -962,7 +1015,6 @@ This function is called at the very end of Spacemacs initialization."
    ;; Your init file should contain only one such instance.
    ;; If there is more than one, they won't work right.
    )
-  ;; ------------------------------------------------------------------
   ;; Minesweeper: start zoomed in and render the board with square cells
   ;; ------------------------------------------------------------------
   ;; 1. The minesweeper buffer opens at the default font size, which is
