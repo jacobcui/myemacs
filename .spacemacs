@@ -1044,8 +1044,6 @@ with JetBrains Mono.  Increase it for wider cells.")
 even closer to square).  nil = use your default font.")
   (defvar my-minesweeper-font-remap nil
     "Internal: face-remap cookie for `my-minesweeper-square-font'.")
-  (defvar my-minesweeper-installed nil
-    "Internal: whether the minesweeper advices have been installed.")
   (defvar my-minesweeper-questions (make-hash-table :test 'equal)
     "Internal: holds 't at (row, col) for cells marked with a question mark (?).
 
@@ -1148,7 +1146,9 @@ Question-marked cells are not protected: choosing them reveals them."
     (setq my-minesweeper-questions (make-hash-table :test 'equal)))
 
   (defun my/minesweeper-setup ()
-    "Buffer-local setup run whenever the minesweeper buffer is entered."
+    "Buffer-local display setup run whenever the minesweeper buffer is entered:
+zoom, optional square font, and line spacing.  Key bindings are applied by
+the `with-eval-after-load' block below so they survive config reloads."
     (when (display-graphic-p)
       (let ((current (or (bound-and-true-p text-scale-mode-amount) 0)))
         (when (< current my-minesweeper-zoom-steps)
@@ -1159,24 +1159,38 @@ Question-marked cells are not protected: choosing them reveals them."
     (when my-minesweeper-square-font
       (setq my-minesweeper-font-remap
             (face-remap-add-relative 'default :family my-minesweeper-square-font)))
-    (setq-local line-spacing nil)
+    (setq-local line-spacing nil))
+
+  (with-eval-after-load 'minesweeper
+    ;; This block is re-evaluated on every config reload (SPC f e R), so it
+    ;; must be idempotent: advice-remove is a no-op when an advice is not
+    ;; installed, and define-key / add-hook / puthash replace rather than
+    ;; duplicate.  That way the advices and key bindings below are re-applied
+    ;; cleanly on every load, not just the first one.
+    (advice-remove 'minesweeper-insert-value #'my/minesweeper-pad-cell)
+    (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
+    (advice-remove 'minesweeper-position #'my/minesweeper-position)
+    (advice-add 'minesweeper-position :around #'my/minesweeper-position)
+    (advice-remove 'minesweeper-next-line #'my/minesweeper-next-line)
+    (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
+    (advice-remove 'minesweeper-view-mine #'my/minesweeper-view-mine)
+    (advice-add 'minesweeper-view-mine :around #'my/minesweeper-view-mine)
+    (advice-remove 'minesweeper-invert-mark #'my/minesweeper-invert-mark)
+    (advice-add 'minesweeper-invert-mark :override #'my/minesweeper-invert-mark)
+    (advice-remove 'minesweeper-reveal #'my/minesweeper-reveal)
+    (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
+    (advice-remove 'minesweeper-init #'my/minesweeper-init)
+    (advice-add 'minesweeper-init :after #'my/minesweeper-init)
+    (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
+    (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)
+    ;; Key bindings live here -- not in the mode hook -- so they exist as
+    ;; soon as the package loads and are refreshed by SPC f e R even if the
+    ;; game buffer is never re-entered (e.g. starting a new game from the
+    ;; end-of-game prompt).
     (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
     (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
     (define-key minesweeper-mode-map (kbd ".") 'my/minesweeper-toggle-question)
     (when (fboundp 'evil-define-key)
       (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
       (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
-
-  (with-eval-after-load 'minesweeper
-    (unless my-minesweeper-installed
-      (setq my-minesweeper-installed t)
-      (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
-      (advice-add 'minesweeper-position :around #'my/minesweeper-position)
-      (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
-      (advice-add 'minesweeper-view-mine :around #'my/minesweeper-view-mine)
-      (advice-add 'minesweeper-invert-mark :override #'my/minesweeper-invert-mark)
-      (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
-      (advice-add 'minesweeper-init :after #'my/minesweeper-init)
-      (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
-      (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)))
   )
