@@ -1030,7 +1030,8 @@ This function is called at the very end of Spacemacs initialization."
   ;; 3. Question marks (?), like Windows Minesweeper: `m' or right-click
   ;;    cycles a hidden cell through flag -> ? -> unmarked; `.' toggles the
   ;;    question mark directly.  A ? cell is not protected, so choosing it
-  ;;    still reveals it (use . when you're unsure about a cell).
+  ;;    still reveals it (use . when you're unsure about a cell).  Unlike
+  ;;    Windows, ? marks count toward the "N of M marked" footer total.
   (defvar my-minesweeper-zoom-steps 4
     "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
 Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
@@ -1048,7 +1049,8 @@ even closer to square).  nil = use your default font.")
     "Internal: holds 't at (row, col) for cells marked with a question mark (?).
 
 Like Windows Minesweeper's \"?\", a question-marked cell is not protected
--- choosing it reveals it -- and it doesn't count toward the flag count.")
+-- choosing it reveals it.  Unlike Windows, a ? cell DOES count toward the
+\"N of M marked\" footer total, just like a flag.")
   (defface my-minesweeper-question-face
     '((t (:foreground "#CC6600")))
     "Face for question-marked cells in minesweeper." :group 'minesweeper-faces)
@@ -1093,12 +1095,21 @@ and recompute `in-bounds' with the corrected column."
     (gethash (list row col) my-minesweeper-questions))
 
   (defun my/minesweeper-question (row col)
-    "Mark (ROW, COL) with a question mark."
-    (puthash (list row col) 't my-minesweeper-questions))
+    "Mark (ROW, COL) with a question mark.
+
+Counts toward the \"N of M marked\" footer total, so the marked number
+goes up by one, like a flag."
+    (unless (my/minesweeper-questioned row col)
+      (puthash (list row col) 't my-minesweeper-questions)
+      (setq *minesweeper-mark-count* (1+ *minesweeper-mark-count*))))
 
   (defun my/minesweeper-unquestion (row col)
-    "Remove the question mark from (ROW, COL)."
-    (remhash (list row col) my-minesweeper-questions))
+    "Remove the question mark from (ROW, COL).
+
+Also removes it from the marked total."
+    (when (my/minesweeper-questioned row col)
+      (remhash (list row col) my-minesweeper-questions)
+      (setq *minesweeper-mark-count* (1- *minesweeper-mark-count*))))
 
   (defun my/minesweeper-view-mine (orig row col &optional reveal)
     "Around-advice for `minesweeper-view-mine': show ? for questioned cells."
