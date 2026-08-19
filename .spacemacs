@@ -1028,9 +1028,9 @@ This function is called at the very end of Spacemacs initialization."
   ;;    cell, so all of the package's position arithmetic keeps working
   ;;    after two small advices that undo the doubled display column.
   ;; 3. Question marks (?), like Windows Minesweeper: `m' or right-click
-  ;;    cycles a hidden cell through flag -> ? -> unmarked; `?' toggles the
+  ;;    cycles a hidden cell through flag -> ? -> unmarked; `.' toggles the
   ;;    question mark directly.  A ? cell is not protected, so choosing it
-  ;;    still reveals it (use ? when you're unsure about a cell).
+  ;;    still reveals it (use . when you're unsure about a cell).
   (defvar my-minesweeper-zoom-steps 4
     "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
 Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
@@ -1162,10 +1162,10 @@ Question-marked cells are not protected: choosing them reveals them."
     (setq-local line-spacing nil)
     (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
     (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
-    (define-key minesweeper-mode-map (kbd "?") 'my/minesweeper-toggle-question)
+    (define-key minesweeper-mode-map (kbd ".") 'my/minesweeper-toggle-question)
     (when (fboundp 'evil-define-key)
       (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
-      (evil-define-key 'normal minesweeper-mode-map "?" 'my/minesweeper-toggle-question)))
+      (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
 
   (with-eval-after-load 'minesweeper
     (unless my-minesweeper-installed
