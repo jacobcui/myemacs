@@ -1027,6 +1027,10 @@ This function is called at the very end of Spacemacs initialization."
   ;;    That is purely visual: the buffer still holds one character per
   ;;    cell, so all of the package's position arithmetic keeps working
   ;;    after two small advices that undo the doubled display column.
+  ;; 3. Question marks (?), like Windows Minesweeper: `m' or right-click
+  ;;    cycles a hidden cell through flag -> ? -> unmarked; `?' toggles the
+  ;;    question mark directly.  A ? cell is not protected, so choosing it
+  ;;    still reveals it (use ? when you're unsure about a cell).
   (defvar my-minesweeper-zoom-steps 4
     "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
 Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
@@ -1042,6 +1046,14 @@ even closer to square).  nil = use your default font.")
     "Internal: face-remap cookie for `my-minesweeper-square-font'.")
   (defvar my-minesweeper-installed nil
     "Internal: whether the minesweeper advices have been installed.")
+  (defvar my-minesweeper-questions (make-hash-table :test 'equal)
+    "Internal: holds 't at (row, col) for cells marked with a question mark (?).
+
+Like Windows Minesweeper's \"?\", a question-marked cell is not protected
+-- choosing it reveals it -- and it doesn't count toward the flag count.")
+  (defface my-minesweeper-question-face
+    '((t (:foreground "#CC6600")))
+    "Face for question-marked cells in minesweeper." :group 'minesweeper-faces)
 
   (defun my/minesweeper-pad-cell (val)
     "After `minesweeper-insert-value' inserts a cell character, render it
@@ -1078,6 +1090,63 @@ and recompute `in-bounds' with the corrected column."
         (forward-line -1)
         (forward-char column))))
 
+  (defun my/minesweeper-questioned (row col)
+    "Return 't iff (ROW, COL) is marked with a question mark."
+    (gethash (list row col) my-minesweeper-questions))
+
+  (defun my/minesweeper-question (row col)
+    "Mark (ROW, COL) with a question mark."
+    (puthash (list row col) 't my-minesweeper-questions))
+
+  (defun my/minesweeper-unquestion (row col)
+    "Remove the question mark from (ROW, COL)."
+    (remhash (list row col) my-minesweeper-questions))
+
+  (defun my/minesweeper-view-mine (orig row col &optional reveal)
+    "Around-advice for `minesweeper-view-mine': show ? for questioned cells."
+    (let ((val (funcall orig row col reveal)))
+      (if (and (eq val ?-) (my/minesweeper-questioned row col))
+          ??
+        val)))
+
+  (defun my/minesweeper-invert-mark (row col)
+    "Override `minesweeper-invert-mark': cycle flag -> ? -> unmarked."
+    (when (and (minesweeper-in-bounds row col)
+               (not (minesweeper-is-revealed row col)))
+      (cond ((minesweeper-marked row col)
+             (minesweeper-unmark row col)
+             (my/minesweeper-question row col))
+            ((my/minesweeper-questioned row col)
+             (my/minesweeper-unquestion row col))
+            (t
+             (minesweeper-mark row col)))))
+
+  (defun my/minesweeper-toggle-question ()
+    "Toggle the question mark on the cell at point.
+
+If the cell is flagged, the flag is converted into a question mark.
+Question-marked cells are not protected: choosing them reveals them."
+    (interactive)
+    (unless *minesweeper-game-over*
+      (cl-multiple-value-bind (row col in-bounds) (minesweeper-position)
+        (when in-bounds
+          (if (my/minesweeper-questioned row col)
+              (my/minesweeper-unquestion row col)
+            (when (minesweeper-marked row col)
+              (minesweeper-unmark row col))
+            (my/minesweeper-question row col))
+          (minesweeper-print-field)))))
+
+  (defun my/minesweeper-reveal (orig row col)
+    "Around-advice for `minesweeper-reveal': drop the ? once revealed."
+    (let ((result (funcall orig row col)))
+      (my/minesweeper-unquestion row col)
+      result))
+
+  (defun my/minesweeper-init (&rest _)
+    "After-advice for `minesweeper-init': reset all question marks."
+    (setq my-minesweeper-questions (make-hash-table :test 'equal)))
+
   (defun my/minesweeper-setup ()
     "Buffer-local setup run whenever the minesweeper buffer is entered."
     (when (display-graphic-p)
@@ -1093,8 +1162,10 @@ and recompute `in-bounds' with the corrected column."
     (setq-local line-spacing nil)
     (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
     (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
+    (define-key minesweeper-mode-map (kbd "?") 'my/minesweeper-toggle-question)
     (when (fboundp 'evil-define-key)
-      (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)))
+      (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
+      (evil-define-key 'normal minesweeper-mode-map "?" 'my/minesweeper-toggle-question)))
 
   (with-eval-after-load 'minesweeper
     (unless my-minesweeper-installed
@@ -1102,5 +1173,10 @@ and recompute `in-bounds' with the corrected column."
       (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
       (advice-add 'minesweeper-position :around #'my/minesweeper-position)
       (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
+      (advice-add 'minesweeper-view-mine :around #'my/minesweeper-view-mine)
+      (advice-add 'minesweeper-invert-mark :override #'my/minesweeper-invert-mark)
+      (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
+      (advice-add 'minesweeper-init :after #'my/minesweeper-init)
+      (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
       (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)))
   )
