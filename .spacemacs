@@ -65,6 +65,21 @@ This function should only modify configuration layer settings."
                                       exec-path-from-shell
                                       mermaid-mode
                                       compat
+                                      ;; Jira integration: magit-like tabular
+                                      ;; dashboard/board client (jira.el).
+                                      jira
+                                      ;; --- Modern IDE project-management stack ---
+                                      ;; GitLens-style git gutter (fringe change markers).
+                                      diff-hl
+                                      ;; GitLens-style inline blame at end of current line.
+                                      blamer
+                                      ;; VS Code-style "file > class > method" breadcrumb.
+                                      breadcrumb
+                                      ;; consult + consult-lsp: fast symbol/method navigation.
+                                      consult
+                                      consult-lsp
+                                      ;; dumb-jump: go-to-definition fallback without LSP.
+                                      dumb-jump
                                       ;; Keep minesweeper installed: with
                                       ;; dotspacemacs-install-packages 'used-only,
                                       ;; undeclared packages get deleted at startup.
@@ -662,18 +677,31 @@ before packages are loaded."
   (set-fontset-font t 'unicode "Apple Color Emoji" nil 'append)
 
   ;; Magit configuration
-  (with-eval-after-load 'magit
-    ;; Reuse existing window if file is already open, otherwise open in other window
-    (setq magit-display-file-buffer-function
-          (lambda (buffer)
-            (let ((window (or (get-buffer-window buffer)
-                              (display-buffer-reuse-window buffer nil))))
-              (if window
-                  (select-window window)
-                (display-buffer buffer '(display-buffer-pop-up-window))))))
+  ;; Visit files from Magit in ANOTHER window so the Magit buffer stays open.
+  ;; RET on a file/hunk now opens it beside Magit instead of replacing it.
+  ;; (Magit has no `magit-display-file-buffer-function' variable, which is why
+  ;; the previous setq had no effect; remapping the visit keys is the supported
+  ;; way to do this.)
+  (with-eval-after-load 'magit-diff
+    ;; RET / C-o visit in the other window (reuses a window already showing the
+    ;; file when possible, otherwise splits).
+    (define-key magit-diff-mode-map (kbd "RET")
+      'magit-diff-visit-file-other-window)
+    (define-key magit-diff-mode-map (kbd "C-o")
+      'magit-diff-visit-file-other-window)
+    ;; Same for diff sections shown inside the status buffer.
+    (define-key magit-status-mode-map (kbd "RET")
+      'magit-diff-visit-file-other-window)
+    (define-key magit-status-mode-map (kbd "C-o")
+      'magit-diff-visit-file-other-window))
 
-    ;; C-o to explicitly open in other window
-    (define-key magit-status-mode-map (kbd "C-o") 'magit-diff-visit-file-other-window))
+  ;; Spacemacs/evil rebind RET in Magit via evil-collection, so also override it
+  ;; there once that keymap is loaded (otherwise evil's normal-state RET wins).
+  (with-eval-after-load 'evil-collection-magit
+    (evil-collection-define-key 'normal 'magit-status-mode-map
+      (kbd "RET") 'magit-diff-visit-file-other-window)
+    (evil-collection-define-key 'normal 'magit-diff-mode-map
+      (kbd "RET") 'magit-diff-visit-file-other-window))
 
   ;; LSP configuration
   (setq lsp-enable-hover t
@@ -718,8 +746,12 @@ before packages are loaded."
   (setq lsp-volar-validation-on-save nil
         lsp-modeline-code-actions-enable nil
         lsp-modeline-diagnostics-enable nil
-        lsp-headerline-breadcrumb-enable nil
+        lsp-headerline-breadcrumb-enable t   ;; VS Code-style breadcrumb: file > class > method
         lsp-enable-symbol-highlighting nil)  ;; Disable auto-highlight to prevent premature requests
+
+  ;; Breadcrumb appearance: show file symbols path, but keep it lightweight.
+  (setq lsp-headerline-breadcrumb-icons-enable t
+        lsp-headerline-breadcrumb-segments '(project file symbols))
 
   ;; Add delay before LSP requests for Vue files
   (with-eval-after-load 'lsp-mode
@@ -945,6 +977,66 @@ before packages are loaded."
       ;; Point at the checkouts (defaults, made explicit)
       (setq dsh-emacs-project-root "~/projects/dh-plugin-emacs"
             dsh-emacs-harness-repo "~/projects/deepseek-harness")))
+
+  ;; ============================================================
+  ;; Modern IDE project-management stack
+  ;; ============================================================
+
+  ;; --- diff-hl: GitLens-style change markers in the fringe ---
+  ;; Shows added/changed/removed lines beside the buffer, updated live
+  ;; and synced with Magit commits/stages.
+  (with-eval-after-load 'diff-hl
+    (setq diff-hl-draw-borders nil))
+  (global-diff-hl-mode)
+  (diff-hl-flydiff-mode)                ;; update markers live (no save needed)
+  (with-eval-after-load 'diff-hl
+    (with-eval-after-load 'magit
+      (add-hook 'magit-pre-refresh-hook  #'diff-hl-magit-pre-refresh)
+      (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh)))
+  ;; Also show diff-hl markers in dired/treemacs-style buffers.
+  (add-hook 'dired-mode-hook #'diff-hl-dired-mode)
+
+  ;; --- blamer: GitLens-style inline blame for the current line ---
+  ;; Greyed-out "author, time ago * commit message" at end of line.
+  (with-eval-after-load 'blamer
+    (setq blamer-idle-time 0.4
+          blamer-min-offset 6
+          blamer-author-formatter " %s "
+          blamer-datetime-formatter "(%s)"
+          blamer-commit-formatter " * %s"
+          blamer-max-commit-message-length 60)
+    (custom-set-faces
+     '(blamer-face ((t :foreground "#7a88cf" :italic t)))))
+  ;; Toggle inline blame with SPC g b (blame is off by default; flip on demand).
+  (spacemacs/set-leader-keys "g B" 'blamer-mode)
+  ;; Show full commit info popup for line under point.
+  (spacemacs/set-leader-keys "g I" 'blamer-show-commit-info)
+
+  ;; --- breadcrumb.el: buffer-wide project/path breadcrumb ---
+  ;; Complements lsp-headerline breadcrumb; works even in non-LSP buffers.
+  (with-eval-after-load 'breadcrumb
+    (setq breadcrumb-project-max-length 0.5
+          breadcrumb-imenu-max-length 0.5))
+  ;; Toggle project+imenu breadcrumb header with SPC t B.
+  (when (fboundp 'breadcrumb-mode)
+    (spacemacs/set-leader-keys "t B" 'breadcrumb-mode))
+
+  ;; --- consult / consult-lsp: fast symbol & method navigation ---
+  ;; These work fine alongside Helm; they add extra jump commands.
+  (with-eval-after-load 'lsp-mode
+    (spacemacs/set-leader-keys-for-major-mode 'lsp-mode
+      "gS" 'consult-lsp-symbols          ;; workspace-wide symbol search
+      "gF" 'consult-lsp-file-symbols     ;; symbols/methods in current file
+      "gE" 'consult-lsp-diagnostics))    ;; project diagnostics/errors
+  ;; consult-line / consult-imenu are handy globally for method jumping.
+  (global-set-key (kbd "M-i") 'consult-imenu)     ;; jump to method/function in file
+  (global-set-key (kbd "M-I") 'consult-imenu-multi) ;; across open buffers
+
+  ;; --- dumb-jump: go-to-definition fallback (no LSP required) ---
+  (with-eval-after-load 'dumb-jump
+    (setq dumb-jump-selector 'completing-read
+          dumb-jump-force-searcher 'rg))
+  (add-hook 'xref-backend-functions #'dumb-jump-xref-activate)
   )
 
 ;; Do not write anything past this comment. This is where Emacs will
@@ -1204,4 +1296,189 @@ the `with-eval-after-load' block below so they survive config reloads."
     (when (fboundp 'evil-define-key)
       (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
       (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
+
+  ;; ------------------------------------------------------------------
+  ;; Jira integration
+  ;; ------------------------------------------------------------------
+  ;; Client: jira.el -- a magit-like tabular dashboard for browsing the board.
+  ;;
+  ;; Credentials live in ~/.authinfo (plaintext).  Add a line like:
+  ;;
+  ;;   machine YOURCOMPANY.atlassian.net login you@corp.com password JIRA_API_TOKEN
+  ;;
+  ;; (use the *host only*, no https:// prefix, no port).  To encrypt later,
+  ;; rename it to ~/.authinfo.gpg -- jira.el reads it via auth-source.
+
+  ;; Set this to your real Jira Cloud site, e.g. "https://acme.atlassian.net"
+  ;; NOTE: use `setq' (not `defvar') so editing these values and reloading
+  ;; with SPC f e R actually re-applies them.  `defvar' only assigns when the
+  ;; symbol is unbound, so a stale value would survive a reload.
+  (setq my-jira-url "https://nsw-education.atlassian.net")   ;; your Jira Cloud site
+  (setq my-jira-email "jacob.cui1@det.nsw.edu.au")           ;; corp email / auth-source login
+
+  (defun my/jira-host ()
+    "Return the bare host of `my-jira-url' (for auth-source `machine' matching)."
+    (url-host (url-generic-parse-url my-jira-url)))
+
+  (defun my/jira-api-token ()
+    "Look up the Jira API token from ~/.authinfo for `my-jira-url'.
+Falls back to a host-only match if the login does not match."
+    (let* ((host (my/jira-host))
+           (found (or (car (auth-source-search :host host :user my-jira-email
+                                               :require '(:secret) :max 1))
+                      (car (auth-source-search :host host
+                                               :require '(:secret) :max 1)))))
+      (when found
+        (let ((secret (plist-get found :secret)))
+          (if (functionp secret) (funcall secret) secret)))))
+
+  (defun my/jira-configure ()
+    "Push URL/credentials into jira.el.
+Safe to call repeatedly; run it after reloads to refresh the token."
+    (interactive)
+    (let ((token (or (my/jira-api-token) "")))
+      ;; --- jira (dashboard / board view) ---
+      (when (boundp 'jira-base-url)
+        (setq jira-base-url my-jira-url
+              jira-username my-jira-email
+              jira-api-version 3
+              ;; Jira Cloud API token, NOT a Personal Access Token.
+              jira-token-is-personal-access-token nil
+              jira-token token)))
+    (when (called-interactively-p 'interactive)
+      (message "Jira configured: %s (token %s)"
+               my-jira-url
+               (if (string-empty-p (or (my/jira-api-token) "")) "MISSING" "loaded"))))
+
+  ;; Apply now (covers the case where a package is already loaded) AND after
+  ;; each package loads lazily (covers autoload-on-first-use).
+  (my/jira-configure)
+  (with-eval-after-load 'jira (my/jira-configure))
+
+  ;; ---- evil integration for jira.el buffers ----
+  ;; jira.el's detail/issues buffers define their own single-key bindings
+  ;; (?, U, g, C, O, f, ...) on plain major-mode maps copied from
+  ;; magit-section-mode-map.  With evil (vim) enabled, evil's NORMAL state
+  ;; shadows them -- e.g. `?' becomes `evil-search-backward', so pressing ?
+  ;; then U then e just builds a "?Ue" search string in the echo area.
+  ;; Fix: put these buffers in evil EMACS state (same trick magit uses), so
+  ;; the packages' own keys reach their keymaps directly.
+  (with-eval-after-load 'evil
+    (dolist (m '(jira-detail-mode jira-issues-mode))
+      (when (fboundp 'evil-set-initial-state)
+        (evil-set-initial-state m 'emacs))))
+  ;; Some jira buffers are created/derived in a way that re-enters normal
+  ;; state; force emacs state on entry as a belt-and-suspenders measure.
+  (add-hook 'jira-detail-mode-hook
+            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
+  (add-hook 'jira-issues-mode-hook
+            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
+  ;; Open the board dashboard:  M-x jira-issues   (or SPC o j b)
+  ;; Transient menu inside the dashboard:  ?
+  ;;
+  ;; NOTE: jira-issues (SPC o j b) loads its data asynchronously and renders on
+  ;; the tablist revert hook.  If the table looks empty/stuck right after
+  ;; opening, press `g' to refresh, or open the filter menu with `?'.  The
+  ;; helpers below force a query so you never depend on transient defaults.
+
+  (defun my/jira-my-issues ()
+    "Open the jira.el dashboard and force-show issues assigned to me."
+    (interactive)
+    (my/jira-configure)
+    (require 'jira)
+    (jira-issues)
+    ;; Ensure basic data + a concrete query, then refresh the table.
+    (run-with-timer
+     0.3 nil
+     (lambda ()
+       (when (get-buffer "*Jira Issues*")
+         (with-current-buffer "*Jira Issues*"
+           (setq-local jira-issues--current-jql
+                       "assignee = currentUser() ORDER BY updated DESC")
+           (when (fboundp 'jira-issues--fetch-and-display)
+             (jira-issues--fetch-and-display nil)))))))
+
+  (defun my/jira--display-jql (jql)
+    "Open the jira.el dashboard and display issues matching JQL."
+    (require 'jira)
+    (jira-issues)
+    (run-with-timer
+     0.3 nil
+     (lambda ()
+       (when (get-buffer "*Jira Issues*")
+         (with-current-buffer "*Jira Issues*"
+           (setq-local jira-issues--current-jql jql)
+           (when (fboundp 'jira-issues--fetch-and-display)
+             (jira-issues--fetch-and-display nil))
+           (message "Jira JQL: %s" jql))))))
+
+  (defun my/jira-board-my-issues (board-id)
+    "Show MY cases on a Jira BOARD-ID in the jira.el dashboard.
+Prompts for the board id (e.g. 1739).  Looks up the board's backing
+filter via jira.el's own API layer (reliable auth + JSON parsing),
+then queries `filter = N AND assignee = currentUser()'."
+    (interactive "sJira board id (e.g. 1739): ")
+    (my/jira-configure)
+    (require 'jira)
+    (message "Looking up filter for board %s..." board-id)
+    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
+                       my-jira-url board-id)))
+      (jira-api-call
+       "GET" url
+       :callback
+       (lambda (data _response)
+         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
+           (if (not filter-id)
+               (message "Board %s returned no backing filter (response: %S)"
+                        board-id data)
+             (my/jira--display-jql
+              (format "filter = %s AND assignee = currentUser() ORDER BY updated DESC"
+                      filter-id)))))
+       :error
+       (lambda (&rest args)
+         (message "Board %s lookup failed: %S" board-id args)))))
+
+  (defun my/jira-board-all-issues (board-id)
+    "Show ALL issues on Jira BOARD-ID (not just mine) in the dashboard."
+    (interactive "sJira board id (e.g. 1739): ")
+    (my/jira-configure)
+    (require 'jira)
+    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
+                       my-jira-url board-id)))
+      (jira-api-call
+       "GET" url
+       :callback
+       (lambda (data _response)
+         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
+           (if (not filter-id)
+               (message "Board %s returned no backing filter" board-id)
+             (my/jira--display-jql
+              (format "filter = %s ORDER BY updated DESC" filter-id)))))
+       :error
+       (lambda (&rest args)
+         (message "Board %s lookup failed: %S" board-id args)))))
+
+  (defun my/jira-show-issue (key)
+    "Show a single Jira issue KEY (e.g. AIE-4233) in jira.el's detail view."
+    (interactive "sJira issue key: ")
+    (my/jira-configure)
+    (require 'jira)
+    ;; The detail view formats using cached fields/statuses; make sure the
+    ;; basic-data cache is warm, then show the issue.
+    (when (fboundp 'jira-api-get-basic-data)
+      (unless (and (boundp 'jira-fields) jira-fields)
+        (jira-api-get-basic-data)))
+    (if (fboundp 'jira-detail-show-issue)
+        (jira-detail-show-issue key)
+      (message "jira-detail-show-issue not available in this jira.el version")))
+
+  ;; Spacemacs leader shortcuts under  SPC o j  (user "o" prefix).
+  (spacemacs/declare-prefix "oj" "jira")
+  (spacemacs/set-leader-keys
+    "ojb" 'jira-issues                 ;; board dashboard (jira.el)
+    "ojm" 'my/jira-my-issues           ;; dashboard forced to MY issues
+    "ojd" 'my/jira-board-my-issues     ;; MY issues on a given board id (e.g. 1739)
+    "ojD" 'my/jira-board-all-issues    ;; ALL issues on a given board id
+    "ojs" 'my/jira-show-issue          ;; show one issue by key (detail view)
+    "ojr" 'my/jira-configure)          ;; re-apply URL/token after edits
   )
