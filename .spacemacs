@@ -686,14 +686,14 @@ before packages are loaded."
     ;; RET / C-o visit in the other window (reuses a window already showing the
     ;; file when possible, otherwise splits).
     (define-key magit-diff-mode-map (kbd "RET")
-      'magit-diff-visit-file-other-window)
+                'magit-diff-visit-file-other-window)
     (define-key magit-diff-mode-map (kbd "C-o")
-      'magit-diff-visit-file-other-window)
+                'magit-diff-visit-file-other-window)
     ;; Same for diff sections shown inside the status buffer.
     (define-key magit-status-mode-map (kbd "RET")
-      'magit-diff-visit-file-other-window)
+                'magit-diff-visit-file-other-window)
     (define-key magit-status-mode-map (kbd "C-o")
-      'magit-diff-visit-file-other-window))
+                'magit-diff-visit-file-other-window))
 
   ;; Spacemacs/evil rebind RET in Magit via evil-collection, so also override it
   ;; there once that keymap is loaded (otherwise evil's normal-state RET wins).
@@ -1012,6 +1012,105 @@ before packages are loaded."
   ;; Show full commit info popup for line under point.
   (spacemacs/set-leader-keys "g I" 'blamer-show-commit-info)
 
+  ;; --- blamer: open commit / PR in the browser from a hash ---
+  ;; blamer shows the commit hash but not a URL. These helpers turn the
+  ;; hash under the current line into a GitHub web URL so you can find the PR.
+
+  (defun my/git-remote-web-base ()
+    "Return the https web base URL for this repo's `origin' remote.
+Handles git@host:owner/repo.git and https://host/owner/repo(.git) forms.
+Returns nil when there is no usable remote."
+    (let ((remote (string-trim
+                   (or (ignore-errors
+                         (car (process-lines "git" "config" "--get"
+                                             "remote.origin.url")))
+                       ""))))
+      (cond
+       ((string-empty-p remote) nil)
+       ;; SSH form: git@github.com:owner/repo.git
+       ((string-match "\\`[^@]+@\\([^:]+\\):\\(.+?\\)\\(?:\\.git\\)?/?\\'" remote)
+        (format "https://%s/%s"
+                (match-string 1 remote) (match-string 2 remote)))
+       ;; ssh:// or https:// form
+       ((string-match "\\`\\(?:ssh\\|https?\\)://\\(?:[^@/]+@\\)?\\([^/]+\\)/\\(.+?\\)\\(?:\\.git\\)?/?\\'" remote)
+        (format "https://%s/%s"
+                (match-string 1 remote) (match-string 2 remote)))
+       (t nil))))
+
+  (defun my/commit-hash-at-line ()
+    "Return the commit hash that last touched the current line, or nil.
+Uncommitted lines (all-zero hash) return nil."
+    (let* ((file (buffer-file-name))
+           (line (line-number-at-pos)))
+      (when file
+        (let ((hash (ignore-errors
+                      (with-temp-buffer
+                        (when (zerop (call-process
+                                      "git" nil t nil "blame" "-L"
+                                      (format "%d,%d" line line)
+                                      "-l" "-s" "--" file))
+                          (goto-char (point-min))
+                          (when (looking-at "\\^?\\([0-9a-f]\\{7,40\\}\\)")
+                            (match-string 1)))))))
+          (when (and hash (not (string-match-p "\\`0+\\'" hash)))
+            hash)))))
+
+  (defun my/blamer-browse-commit ()
+    "Open the GitHub commit page for the line under point.
+GitHub shows the associated PR link at the top of the commit page."
+    (interactive)
+    (let ((base (my/git-remote-web-base))
+          (hash (my/commit-hash-at-line)))
+      (cond
+       ((not base) (user-error "No usable git origin remote"))
+       ((not hash) (user-error "No committed hash for this line (uncommitted?)"))
+       (t (browse-url (format "%s/commit/%s" base hash))
+          (message "Opening commit %s" (substring hash 0 (min 8 (length hash))))))))
+
+  (defun my/blamer-browse-pr ()
+    "Open the PR that introduced the commit under point, using the `gh' CLI.
+Requires an authenticated GitHub CLI (`gh auth login').  Falls back to
+the commit page when no PR is found."
+    (interactive)
+    (let ((hash (my/commit-hash-at-line)))
+      (unless hash (user-error "No committed hash for this line (uncommitted?)"))
+      (unless (executable-find "gh")
+        (user-error "GitHub CLI (gh) not installed"))
+      (let ((url (string-trim
+                  (with-temp-buffer
+                    (call-process "gh" nil t nil "pr" "list" "--state" "all"
+                                  "--search" hash "--json" "url"
+                                  "--jq" ".[0].url // empty")
+                    (buffer-string)))))
+        (if (string-empty-p url)
+            (progn
+              (message "No PR found for %s — opening commit page instead"
+                       (substring hash 0 (min 8 (length hash))))
+              (my/blamer-browse-commit))
+          (browse-url url)
+          (message "Opening PR %s" url)))))
+
+  ;; Keybindings: SPC g o = open commit page (PR link is on that page),
+  ;;              SPC g O = jump straight to the PR via gh.
+  (spacemacs/set-leader-keys "g o" 'my/blamer-browse-commit)
+  (spacemacs/set-leader-keys "g O" 'my/blamer-browse-pr)
+
+  ;; Make the inline blame text itself clickable:
+  ;;   left click  -> open commit page (has the PR link)
+  ;;   right click -> copy the commit hash
+  (with-eval-after-load 'blamer
+    (setq blamer-bindings
+          '(("<mouse-1>" . (lambda (commit-info)
+                             (let ((base (my/git-remote-web-base))
+                                   (hash (plist-get commit-info :commit-hash)))
+                               (when (and base hash)
+                                 (browse-url (format "%s/commit/%s" base hash))))))
+            ("<mouse-3>" . (lambda (commit-info)
+                             (let ((hash (plist-get commit-info :commit-hash)))
+                               (when hash
+                                 (kill-new hash)
+                                 (message "Copied commit hash: %s" hash))))))))
+
   ;; --- breadcrumb.el: buffer-wide project/path breadcrumb ---
   ;; Complements lsp-headerline breadcrumb; works even in non-LSP buffers.
   (with-eval-after-load 'breadcrumb
@@ -1059,17 +1158,18 @@ This function is called at the very end of Spacemacs initialization."
    '(package-selected-packages
      '(ace-link add-node-modules-path aggressive-indent aider all-the-icons
                 anaconda-mode auto-compile auto-highlight-symbol auto-yasnippet
-                avy-jump-helm-line bui centered-cursor-mode clean-aindent-mode
-                closql code-cells column-enforce-mode company company-anaconda
-                company-web concurrent ctable cython-mode dap-mode deferred
-                define-word devdocs diminish dired-quick-sort disable-mouse
-                dotenv-mode drag-stuff dumb-jump elisp-def elisp-demos
-                elisp-slime-nav emacsql emr epc eval-sexp-fu evil-anzu evil-args
-                evil-cleverparens evil-collection evil-easymotion evil-escape
-                evil-evilified-state evil-exchange evil-goggles evil-iedit-state
-                evil-indent-plus evil-lion evil-lisp-state evil-matchit evil-mc
-                evil-nerd-commenter evil-numbers evil-surround evil-textobj-line
-                evil-tutor evil-unimpaired evil-visual-mark-mode evil-visualstar
+                avy-jump-helm-line blamer breadcrumb bui centered-cursor-mode
+                clean-aindent-mode closql code-cells column-enforce-mode company
+                company-anaconda company-web concurrent consult consult-lsp ctable
+                cython-mode dap-mode deferred define-word devdocs diff-hl diminish
+                dired-quick-sort disable-mouse dotenv-mode drag-stuff dumb-jump
+                elisp-def elisp-demos elisp-slime-nav emacsql emr epc eval-sexp-fu
+                evil-anzu evil-args evil-cleverparens evil-collection
+                evil-easymotion evil-escape evil-evilified-state evil-exchange
+                evil-goggles evil-iedit-state evil-indent-plus evil-lion
+                evil-lisp-state evil-matchit evil-mc evil-nerd-commenter
+                evil-numbers evil-surround evil-textobj-line evil-tutor
+                evil-unimpaired evil-visual-mark-mode evil-visualstar
                 expand-region eyebrowse fancy-battery flycheck flycheck-elsa
                 flycheck-package flycheck-pos-tip forge ggtags ghub git-link
                 git-messenger git-modes git-timemachine gitignore-templates
@@ -1107,378 +1207,4 @@ This function is called at the very end of Spacemacs initialization."
    ;; Your init file should contain only one such instance.
    ;; If there is more than one, they won't work right.
    )
-  ;; Minesweeper: start zoomed in and render the board with square cells
-  ;; ------------------------------------------------------------------
-  ;; 1. The minesweeper buffer opens at the default font size, which is
-  ;;    tiny.  We zoom the buffer with `text-scale-increase' (the same
-  ;;    mechanism as SPC z x +) every time the game starts.
-  ;; 2. Each cell is one character, and characters are much taller than
-  ;;    wide (JetBrains Mono: line 1.32em vs. char 0.6em), so a 10x10
-  ;;    board renders as a tall rectangle.  We fix this by displaying
-  ;;    each cell as "digit + one space" using a *display* text property.
-  ;;    That is purely visual: the buffer still holds one character per
-  ;;    cell, so all of the package's position arithmetic keeps working
-  ;;    after two small advices that undo the doubled display column.
-  ;; 3. Question marks (?), like Windows Minesweeper: `m' or right-click
-  ;;    cycles a hidden cell through flag -> ? -> unmarked; `.' toggles the
-  ;;    question mark directly.  A ? cell is not protected, so choosing it
-  ;;    still reveals it (use . when you're unsure about a cell).  Unlike
-  ;;    Windows, ? marks count toward the "N of M marked" footer total.
-  (defvar my-minesweeper-zoom-steps 4
-    "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
-Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
-  (defvar my-minesweeper-cell-pad 1
-    "Extra display spaces appended after each minesweeper cell character.
-1 makes each cell two characters wide, which makes a 10x10 board ~square
-with JetBrains Mono.  Increase it for wider cells.")
-  (defvar my-minesweeper-square-font nil
-    "Optional font family for the minesweeper buffer, e.g. \"Menlo\" or
-\"SF Mono\" (their lower line-height/char-width ratio lands the cells
-even closer to square).  nil = use your default font.")
-  (defvar my-minesweeper-font-remap nil
-    "Internal: face-remap cookie for `my-minesweeper-square-font'.")
-  (defvar my-minesweeper-questions (make-hash-table :test 'equal)
-    "Internal: holds 't at (row, col) for cells marked with a question mark (?).
-
-Like Windows Minesweeper's \"?\", a question-marked cell is not protected
--- choosing it reveals it.  Unlike Windows, a ? cell DOES count toward the
-\"N of M marked\" footer total, just like a flag.")
-  (defface my-minesweeper-question-face
-    '((t (:foreground "#CC6600")))
-    "Face for question-marked cells in minesweeper." :group 'minesweeper-faces)
-
-  (defun my/minesweeper-pad-cell (val)
-    "After `minesweeper-insert-value' inserts a cell character, render it
-as the character followed by `my-minesweeper-cell-pad' spaces.
-
-The digit carries a `cursor' property so the point cursor is drawn on
-the cell character itself, not on the trailing padding space."
-    (put-text-property (1- (point)) (point) 'display
-                       (concat (propertize (char-to-string val) 'cursor t)
-                               (make-string my-minesweeper-cell-pad ?\s))))
-
-  (defun my/minesweeper-position (orig &rest args)
-    "Around-advice for `minesweeper-position': divide the column by the
-number of display columns each cell occupies (doubled by the padding),
-and recompute `in-bounds' with the corrected column."
-    (let ((pos (apply orig args)))
-      (setcar (cdr pos) (/ (cadr pos) (1+ my-minesweeper-cell-pad)))
-      (setcar (cddr pos) (minesweeper-in-bounds (car pos) (cadr pos)))
-      pos))
-
-  (defun my/minesweeper-next-line ()
-    "Like `minesweeper-next-line', but stay in the same cell column."
-    (interactive)
-    (when (< (line-number-at-pos) *minesweeper-board-height*)
-      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
-        (forward-line)
-        (forward-char column))))
-
-  (defun my/minesweeper-previous-line ()
-    "Like `previous-line', but stay in the same cell column."
-    (interactive)
-    (when (> (line-number-at-pos) 1)
-      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
-        (forward-line -1)
-        (forward-char column))))
-
-  (defun my/minesweeper-questioned (row col)
-    "Return 't iff (ROW, COL) is marked with a question mark."
-    (gethash (list row col) my-minesweeper-questions))
-
-  (defun my/minesweeper-question (row col)
-    "Mark (ROW, COL) with a question mark.
-
-Counts toward the \"N of M marked\" footer total, so the marked number
-goes up by one, like a flag."
-    (unless (my/minesweeper-questioned row col)
-      (puthash (list row col) 't my-minesweeper-questions)
-      (setq *minesweeper-mark-count* (1+ *minesweeper-mark-count*))))
-
-  (defun my/minesweeper-unquestion (row col)
-    "Remove the question mark from (ROW, COL).
-
-Also removes it from the marked total."
-    (when (my/minesweeper-questioned row col)
-      (remhash (list row col) my-minesweeper-questions)
-      (setq *minesweeper-mark-count* (1- *minesweeper-mark-count*))))
-
-  (defun my/minesweeper-view-mine (orig row col &optional reveal)
-    "Around-advice for `minesweeper-view-mine': show ? for questioned cells."
-    (let ((val (funcall orig row col reveal)))
-      (if (and (eq val ?-) (my/minesweeper-questioned row col))
-          ??
-        val)))
-
-  (defun my/minesweeper-invert-mark (row col)
-    "Override `minesweeper-invert-mark': cycle flag -> ? -> unmarked."
-    (when (and (minesweeper-in-bounds row col)
-               (not (minesweeper-is-revealed row col)))
-      (cond ((minesweeper-marked row col)
-             (minesweeper-unmark row col)
-             (my/minesweeper-question row col))
-            ((my/minesweeper-questioned row col)
-             (my/minesweeper-unquestion row col))
-            (t
-             (minesweeper-mark row col)))))
-
-  (defun my/minesweeper-toggle-question ()
-    "Toggle the question mark on the cell at point.
-
-If the cell is flagged, the flag is converted into a question mark.
-Question-marked cells are not protected: choosing them reveals them."
-    (interactive)
-    (unless *minesweeper-game-over*
-      (cl-multiple-value-bind (row col in-bounds) (minesweeper-position)
-        (when in-bounds
-          (if (my/minesweeper-questioned row col)
-              (my/minesweeper-unquestion row col)
-            (when (minesweeper-marked row col)
-              (minesweeper-unmark row col))
-            (my/minesweeper-question row col))
-          (minesweeper-print-field)))))
-
-  (defun my/minesweeper-reveal (orig row col)
-    "Around-advice for `minesweeper-reveal': drop the ? once revealed."
-    (let ((result (funcall orig row col)))
-      (my/minesweeper-unquestion row col)
-      result))
-
-  (defun my/minesweeper-init (&rest _)
-    "After-advice for `minesweeper-init': reset all question marks."
-    (setq my-minesweeper-questions (make-hash-table :test 'equal)))
-
-  (defun my/minesweeper-setup ()
-    "Buffer-local display setup run whenever the minesweeper buffer is entered:
-zoom, optional square font, and line spacing.  Key bindings are applied by
-the `with-eval-after-load' block below so they survive config reloads."
-    (when (display-graphic-p)
-      (let ((current (or (bound-and-true-p text-scale-mode-amount) 0)))
-        (when (< current my-minesweeper-zoom-steps)
-          (text-scale-increase (- my-minesweeper-zoom-steps current)))))
-    (when (bound-and-true-p my-minesweeper-font-remap)
-      (face-remap-remove-relative my-minesweeper-font-remap)
-      (setq my-minesweeper-font-remap nil))
-    (when my-minesweeper-square-font
-      (setq my-minesweeper-font-remap
-            (face-remap-add-relative 'default :family my-minesweeper-square-font)))
-    (setq-local line-spacing nil))
-
-  (with-eval-after-load 'minesweeper
-    ;; This block is re-evaluated on every config reload (SPC f e R), so it
-    ;; must be idempotent: advice-remove is a no-op when an advice is not
-    ;; installed, and define-key / add-hook / puthash replace rather than
-    ;; duplicate.  That way the advices and key bindings below are re-applied
-    ;; cleanly on every load, not just the first one.
-    (advice-remove 'minesweeper-insert-value #'my/minesweeper-pad-cell)
-    (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
-    (advice-remove 'minesweeper-position #'my/minesweeper-position)
-    (advice-add 'minesweeper-position :around #'my/minesweeper-position)
-    (advice-remove 'minesweeper-next-line #'my/minesweeper-next-line)
-    (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
-    (advice-remove 'minesweeper-view-mine #'my/minesweeper-view-mine)
-    (advice-add 'minesweeper-view-mine :around #'my/minesweeper-view-mine)
-    (advice-remove 'minesweeper-invert-mark #'my/minesweeper-invert-mark)
-    (advice-add 'minesweeper-invert-mark :override #'my/minesweeper-invert-mark)
-    (advice-remove 'minesweeper-reveal #'my/minesweeper-reveal)
-    (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
-    (advice-remove 'minesweeper-init #'my/minesweeper-init)
-    (advice-add 'minesweeper-init :after #'my/minesweeper-init)
-    (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
-    (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)
-    ;; Key bindings live here -- not in the mode hook -- so they exist as
-    ;; soon as the package loads and are refreshed by SPC f e R even if the
-    ;; game buffer is never re-entered (e.g. starting a new game from the
-    ;; end-of-game prompt).
-    (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
-    (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
-    (define-key minesweeper-mode-map (kbd ".") 'my/minesweeper-toggle-question)
-    (when (fboundp 'evil-define-key)
-      (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
-      (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
-
-  ;; ------------------------------------------------------------------
-  ;; Jira integration
-  ;; ------------------------------------------------------------------
-  ;; Client: jira.el -- a magit-like tabular dashboard for browsing the board.
-  ;;
-  ;; Credentials live in ~/.authinfo (plaintext).  Add a line like:
-  ;;
-  ;;   machine YOURCOMPANY.atlassian.net login you@corp.com password JIRA_API_TOKEN
-  ;;
-  ;; (use the *host only*, no https:// prefix, no port).  To encrypt later,
-  ;; rename it to ~/.authinfo.gpg -- jira.el reads it via auth-source.
-
-  ;; Set this to your real Jira Cloud site, e.g. "https://acme.atlassian.net"
-  ;; NOTE: use `setq' (not `defvar') so editing these values and reloading
-  ;; with SPC f e R actually re-applies them.  `defvar' only assigns when the
-  ;; symbol is unbound, so a stale value would survive a reload.
-  (setq my-jira-url "https://nsw-education.atlassian.net")   ;; your Jira Cloud site
-  (setq my-jira-email "jacob.cui1@det.nsw.edu.au")           ;; corp email / auth-source login
-
-  (defun my/jira-host ()
-    "Return the bare host of `my-jira-url' (for auth-source `machine' matching)."
-    (url-host (url-generic-parse-url my-jira-url)))
-
-  (defun my/jira-api-token ()
-    "Look up the Jira API token from ~/.authinfo for `my-jira-url'.
-Falls back to a host-only match if the login does not match."
-    (let* ((host (my/jira-host))
-           (found (or (car (auth-source-search :host host :user my-jira-email
-                                               :require '(:secret) :max 1))
-                      (car (auth-source-search :host host
-                                               :require '(:secret) :max 1)))))
-      (when found
-        (let ((secret (plist-get found :secret)))
-          (if (functionp secret) (funcall secret) secret)))))
-
-  (defun my/jira-configure ()
-    "Push URL/credentials into jira.el.
-Safe to call repeatedly; run it after reloads to refresh the token."
-    (interactive)
-    (let ((token (or (my/jira-api-token) "")))
-      ;; --- jira (dashboard / board view) ---
-      (when (boundp 'jira-base-url)
-        (setq jira-base-url my-jira-url
-              jira-username my-jira-email
-              jira-api-version 3
-              ;; Jira Cloud API token, NOT a Personal Access Token.
-              jira-token-is-personal-access-token nil
-              jira-token token)))
-    (when (called-interactively-p 'interactive)
-      (message "Jira configured: %s (token %s)"
-               my-jira-url
-               (if (string-empty-p (or (my/jira-api-token) "")) "MISSING" "loaded"))))
-
-  ;; Apply now (covers the case where a package is already loaded) AND after
-  ;; each package loads lazily (covers autoload-on-first-use).
-  (my/jira-configure)
-  (with-eval-after-load 'jira (my/jira-configure))
-
-  ;; ---- evil integration for jira.el buffers ----
-  ;; jira.el's detail/issues buffers define their own single-key bindings
-  ;; (?, U, g, C, O, f, ...) on plain major-mode maps copied from
-  ;; magit-section-mode-map.  With evil (vim) enabled, evil's NORMAL state
-  ;; shadows them -- e.g. `?' becomes `evil-search-backward', so pressing ?
-  ;; then U then e just builds a "?Ue" search string in the echo area.
-  ;; Fix: put these buffers in evil EMACS state (same trick magit uses), so
-  ;; the packages' own keys reach their keymaps directly.
-  (with-eval-after-load 'evil
-    (dolist (m '(jira-detail-mode jira-issues-mode))
-      (when (fboundp 'evil-set-initial-state)
-        (evil-set-initial-state m 'emacs))))
-  ;; Some jira buffers are created/derived in a way that re-enters normal
-  ;; state; force emacs state on entry as a belt-and-suspenders measure.
-  (add-hook 'jira-detail-mode-hook
-            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
-  (add-hook 'jira-issues-mode-hook
-            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
-  ;; Open the board dashboard:  M-x jira-issues   (or SPC o j b)
-  ;; Transient menu inside the dashboard:  ?
-  ;;
-  ;; NOTE: jira-issues (SPC o j b) loads its data asynchronously and renders on
-  ;; the tablist revert hook.  If the table looks empty/stuck right after
-  ;; opening, press `g' to refresh, or open the filter menu with `?'.  The
-  ;; helpers below force a query so you never depend on transient defaults.
-
-  (defun my/jira-my-issues ()
-    "Open the jira.el dashboard and force-show issues assigned to me."
-    (interactive)
-    (my/jira-configure)
-    (require 'jira)
-    (jira-issues)
-    ;; Ensure basic data + a concrete query, then refresh the table.
-    (run-with-timer
-     0.3 nil
-     (lambda ()
-       (when (get-buffer "*Jira Issues*")
-         (with-current-buffer "*Jira Issues*"
-           (setq-local jira-issues--current-jql
-                       "assignee = currentUser() ORDER BY updated DESC")
-           (when (fboundp 'jira-issues--fetch-and-display)
-             (jira-issues--fetch-and-display nil)))))))
-
-  (defun my/jira--display-jql (jql)
-    "Open the jira.el dashboard and display issues matching JQL."
-    (require 'jira)
-    (jira-issues)
-    (run-with-timer
-     0.3 nil
-     (lambda ()
-       (when (get-buffer "*Jira Issues*")
-         (with-current-buffer "*Jira Issues*"
-           (setq-local jira-issues--current-jql jql)
-           (when (fboundp 'jira-issues--fetch-and-display)
-             (jira-issues--fetch-and-display nil))
-           (message "Jira JQL: %s" jql))))))
-
-  (defun my/jira-board-my-issues (board-id)
-    "Show MY cases on a Jira BOARD-ID in the jira.el dashboard.
-Prompts for the board id (e.g. 1739).  Looks up the board's backing
-filter via jira.el's own API layer (reliable auth + JSON parsing),
-then queries `filter = N AND assignee = currentUser()'."
-    (interactive "sJira board id (e.g. 1739): ")
-    (my/jira-configure)
-    (require 'jira)
-    (message "Looking up filter for board %s..." board-id)
-    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
-                       my-jira-url board-id)))
-      (jira-api-call
-       "GET" url
-       :callback
-       (lambda (data _response)
-         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
-           (if (not filter-id)
-               (message "Board %s returned no backing filter (response: %S)"
-                        board-id data)
-             (my/jira--display-jql
-              (format "filter = %s AND assignee = currentUser() ORDER BY updated DESC"
-                      filter-id)))))
-       :error
-       (lambda (&rest args)
-         (message "Board %s lookup failed: %S" board-id args)))))
-
-  (defun my/jira-board-all-issues (board-id)
-    "Show ALL issues on Jira BOARD-ID (not just mine) in the dashboard."
-    (interactive "sJira board id (e.g. 1739): ")
-    (my/jira-configure)
-    (require 'jira)
-    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
-                       my-jira-url board-id)))
-      (jira-api-call
-       "GET" url
-       :callback
-       (lambda (data _response)
-         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
-           (if (not filter-id)
-               (message "Board %s returned no backing filter" board-id)
-             (my/jira--display-jql
-              (format "filter = %s ORDER BY updated DESC" filter-id)))))
-       :error
-       (lambda (&rest args)
-         (message "Board %s lookup failed: %S" board-id args)))))
-
-  (defun my/jira-show-issue (key)
-    "Show a single Jira issue KEY (e.g. AIE-4233) in jira.el's detail view."
-    (interactive "sJira issue key: ")
-    (my/jira-configure)
-    (require 'jira)
-    ;; The detail view formats using cached fields/statuses; make sure the
-    ;; basic-data cache is warm, then show the issue.
-    (when (fboundp 'jira-api-get-basic-data)
-      (unless (and (boundp 'jira-fields) jira-fields)
-        (jira-api-get-basic-data)))
-    (if (fboundp 'jira-detail-show-issue)
-        (jira-detail-show-issue key)
-      (message "jira-detail-show-issue not available in this jira.el version")))
-
-  ;; Spacemacs leader shortcuts under  SPC o j  (user "o" prefix).
-  (spacemacs/declare-prefix "oj" "jira")
-  (spacemacs/set-leader-keys
-    "ojb" 'jira-issues                 ;; board dashboard (jira.el)
-    "ojm" 'my/jira-my-issues           ;; dashboard forced to MY issues
-    "ojd" 'my/jira-board-my-issues     ;; MY issues on a given board id (e.g. 1739)
-    "ojD" 'my/jira-board-all-issues    ;; ALL issues on a given board id
-    "ojs" 'my/jira-show-issue          ;; show one issue by key (detail view)
-    "ojr" 'my/jira-configure)          ;; re-apply URL/token after edits
   )
