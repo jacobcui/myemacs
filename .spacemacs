@@ -985,16 +985,17 @@ before packages are loaded."
   ;; --- diff-hl: GitLens-style change markers in the fringe ---
   ;; Shows added/changed/removed lines beside the buffer, updated live
   ;; and synced with Magit commits/stages.
-  (with-eval-after-load 'diff-hl
-    (setq diff-hl-draw-borders nil))
-  (global-diff-hl-mode)
-  (diff-hl-flydiff-mode)                ;; update markers live (no save needed)
-  (with-eval-after-load 'diff-hl
+  ;; Guarded so a not-yet-installed diff-hl cannot abort the rest of
+  ;; user-config (which would make later keybindings like SPC g o undefined).
+  (when (require 'diff-hl nil t)
+    (setq diff-hl-draw-borders nil)
+    (global-diff-hl-mode)
+    (diff-hl-flydiff-mode)             ;; update markers live (no save needed)
     (with-eval-after-load 'magit
       (add-hook 'magit-pre-refresh-hook  #'diff-hl-magit-pre-refresh)
-      (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh)))
-  ;; Also show diff-hl markers in dired/treemacs-style buffers.
-  (add-hook 'dired-mode-hook #'diff-hl-dired-mode)
+      (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
+    ;; Also show diff-hl markers in dired/treemacs-style buffers.
+    (add-hook 'dired-mode-hook #'diff-hl-dired-mode))
 
   ;; --- blamer: GitLens-style inline blame for the current line ---
   ;; Greyed-out "author, time ago * commit message" at end of line.
