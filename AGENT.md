@@ -195,7 +195,7 @@ When making changes to `.spacemacs`:
 myemacs/
 ├── .spacemacs          # Synced copy of Spacemacs config
 ├── setup.sh            # Emacs installation script
-├── CLAUDE.md           # This file
+├── AGENT.md            # This file
 └── README.md           # (if needed)
 ```
 
@@ -206,10 +206,144 @@ myemacs/
 3. Install Spacemacs if not already installed
 4. Launch Emacs - it will install packages on first run
 5. Reload configuration with `SPC f e R`
+6. Install the "Symbols Nerd Font Mono" font: `M-x nerd-icons-install-fonts`, then restart
+7. Set up Git remote access (see below) so magit and the blame -> commit/PR
+   commands (`SPC g s`, `SPC g o`, `SPC g O`) work
 
-## Notes for Claude
+## Git Remote Setup (GitHub / Azure DevOps)
+
+The config's blame helpers (`SPC g o` open commit, `SPC g O` open PR) are
+**host-aware**: they detect the `origin` remote and build the correct web URL
+for GitHub, Azure DevOps, GitLab, or Bitbucket. For those commands and magit
+push/pull to work you need Git authentication set up for the host you use.
+
+> **Which host does this laptop use?**
+> - **Personal laptop → GitHub (`github.com`).** Follow the GitHub section.
+> - **Work laptop → Azure DevOps (`dev.azure.com`).** Follow the Azure section.
+
+### GitHub setup (personal laptop)
+
+Personal projects live on `github.com`. Recommended: SSH keys.
+
+1. **Generate an SSH key** (skip if `~/.ssh/id_ed25519.pub` already exists):
+   ```bash
+   ssh-keygen -t ed25519 -C "your_email@example.com"
+   # press Enter for defaults; set a passphrase if you like
+   ```
+
+2. **Add the key to the macOS agent / keychain**:
+   ```bash
+   eval "$(ssh-agent -s)"
+   ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+   ```
+   Persist it by adding to `~/.ssh/config`:
+   ```
+   Host github.com
+     AddKeysToAgent yes
+     UseKeychain yes
+     IdentityFile ~/.ssh/id_ed25519
+   ```
+
+3. **Add the public key to GitHub**:
+   ```bash
+   pbcopy < ~/.ssh/id_ed25519.pub   # copies the public key to clipboard
+   ```
+   Then paste it at GitHub → Settings → SSH and GPG keys → New SSH key.
+
+4. **Test the connection**:
+   ```bash
+   ssh -T git@github.com
+   # expect: "Hi <username>! You've successfully authenticated..."
+   ```
+
+5. **Clone with SSH so `origin` is an SSH URL** (the blame commands assume this):
+   ```bash
+   git clone git@github.com:<owner>/<repo>.git
+   ```
+   To flip an existing HTTPS clone to SSH:
+   ```bash
+   git remote set-url origin git@github.com:<owner>/<repo>.git
+   ```
+
+6. **(Optional) GitHub CLI for direct PR jumps** — `SPC g O` uses `gh` on
+   GitHub to jump straight to the PR for a commit (otherwise it opens the
+   commit page, which links the PR):
+   ```bash
+   brew install gh
+   gh auth login          # choose GitHub.com, SSH, follow the browser prompt
+   ```
+
+7. **Set your Git identity** (once per laptop):
+   ```bash
+   git config --global user.name  "Your Name"
+   git config --global user.email "your_email@example.com"
+   ```
+
+### Azure DevOps setup (work laptop)
+
+Work projects live on `dev.azure.com` (org: e.g. `EducationLake`). Remotes look
+like `git@ssh.dev.azure.com:v3/<org>/<project>/<repo>`.
+
+1. **Generate an SSH key** (can reuse the one above, or make a work-specific key):
+   ```bash
+   ssh-keygen -t rsa -b 4096 -C "work_email@example.com" -f ~/.ssh/id_rsa_azure
+   ```
+   > Note: Azure DevOps has historically preferred RSA keys for SSH.
+
+2. **Add the public key to Azure DevOps**:
+   ```bash
+   pbcopy < ~/.ssh/id_rsa_azure.pub
+   ```
+   Paste it at Azure DevOps → User settings (top-right avatar) → SSH public keys
+   → New Key.
+
+3. **Configure `~/.ssh/config`** so Azure uses the right key:
+   ```
+   Host ssh.dev.azure.com
+     AddKeysToAgent yes
+     UseKeychain yes
+     IdentityFile ~/.ssh/id_rsa_azure
+     HostkeyAlgorithms +ssh-rsa
+     PubkeyAcceptedAlgorithms +ssh-rsa
+   ```
+
+4. **Test the connection**:
+   ```bash
+   ssh -T git@ssh.dev.azure.com
+   # expect a "remote: Shell access is not supported" style success message
+   ```
+
+5. **Clone with the SSH v3 URL** (this is what the blame commands parse):
+   ```bash
+   git clone git@ssh.dev.azure.com:v3/<org>/<project>/<repo>
+   ```
+
+6. **No CLI needed for PR lookup**: on Azure, `SPC g O` opens
+   `.../commit/HASH?_a=pullrequests` (the built-in "pull requests for this
+   commit" view). `gh` does NOT work for Azure DevOps.
+
+7. **Set your Git identity** for work repos (globally or per-repo):
+   ```bash
+   git config --global user.name  "Your Name"
+   git config --global user.email "work_email@example.com"
+   ```
+
+### Verifying the blame -> commit/PR commands
+
+After setup, open a file in a repo, put the cursor on a committed line, and:
+
+- `SPC g B` — toggle inline blame (shows the commit hash)
+- `SPC g o` — open that commit's web page in the browser
+- `SPC g O` — open the PR (GitHub via `gh`, Azure via the commit's PR view)
+
+If a command reports an error, check the `origin` remote is in the expected
+form: `git config --get remote.origin.url`.
+
+## Notes for AI Agents
 
 - When asked to modify the Spacemacs config, update BOTH files
-- Always verify parentheses balance after editing
+  (`~/.spacemacs` and `./.spacemacs`) to keep them in sync
+- Always verify parentheses balance after editing (`check-parens` in
+  `emacs-lisp-mode`, or read all top-level forms)
 - Test configuration changes before committing
 - Use descriptive commit messages for configuration changes

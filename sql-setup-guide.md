@@ -134,6 +134,6 @@ SELECT * FROM sys.tables;
 
 ## See Also
 
-- Main documentation: `CLAUDE.md`
+- Main documentation: `AGENT.md`
 - Spacemacs SQL layer: https://develop.spacemacs.org/layers/+tools/sql/README.html
 - Emacs authinfo: https://www.gnu.org/software/emacs/manual/html_node/auth/index.html

@@ -186,5 +186,5 @@ The `.spacemacs` file now has:
 ## See Also
 
 - Main setup guide: `sql-setup-guide.md`
-- Project documentation: `CLAUDE.md`
+- Project documentation: `AGENT.md`
 - Spacemacs SQL layer: https://develop.spacemacs.org/layers/+tools/sql/README.html
