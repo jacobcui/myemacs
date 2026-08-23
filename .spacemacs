@@ -1014,12 +1014,16 @@ before packages are loaded."
 
   ;; --- blamer: open commit / PR in the browser from a hash ---
   ;; blamer shows the commit hash but not a URL. These helpers turn the
-  ;; hash under the current line into a GitHub web URL so you can find the PR.
+  ;; hash under the current line into the right web URL for your git host,
+  ;; so you can find the PR.  Supports Azure DevOps (dev.azure.com),
+  ;; GitHub, GitLab and Bitbucket.
 
-  (defun my/git-remote-web-base ()
-    "Return the https web base URL for this repo's `origin' remote.
-Handles git@host:owner/repo.git and https://host/owner/repo(.git) forms.
-Returns nil when there is no usable remote."
+  (defun my/git-remote-info ()
+    "Return a plist describing this repo's `origin' remote, or nil.
+Keys:
+  :type      one of azure github gitlab bitbucket generic
+  :web-base  https base URL of the repository (no trailing slash)
+Azure DevOps repos use `.../_git/REPO' as their web base."
     (let ((remote (string-trim
                    (or (ignore-errors
                          (car (process-lines "git" "config" "--get"
@@ -1027,15 +1031,75 @@ Returns nil when there is no usable remote."
                        ""))))
       (cond
        ((string-empty-p remote) nil)
-       ;; SSH form: git@github.com:owner/repo.git
+
+       ;; ---- Azure DevOps ----
+       ;; SSH v3: git@ssh.dev.azure.com:v3/ORG/PROJECT/REPO
+       ((string-match "\\`git@ssh\\.dev\\.azure\\.com:v3/\\([^/]+\\)/\\(.+\\)/\\([^/]+?\\)\\(?:\\.git\\)?/?\\'" remote)
+        (list :type 'azure
+              :web-base (format "https://dev.azure.com/%s/%s/_git/%s"
+                                (match-string 1 remote)
+                                (match-string 2 remote)
+                                (match-string 3 remote))))
+       ;; HTTPS: https://ORG@dev.azure.com/ORG/PROJECT/_git/REPO
+       ((string-match "\\`https://\\(?:[^@/]+@\\)?dev\\.azure\\.com/\\([^/]+\\)/\\(.+\\)/_git/\\([^/]+?\\)\\(?:\\.git\\)?/?\\'" remote)
+        (list :type 'azure
+              :web-base (format "https://dev.azure.com/%s/%s/_git/%s"
+                                (match-string 1 remote)
+                                (match-string 2 remote)
+                                (match-string 3 remote))))
+       ;; Legacy: https://ORG.visualstudio.com/PROJECT/_git/REPO
+       ((string-match "\\`https://\\([^.]+\\)\\.visualstudio\\.com/\\(.+\\)/_git/\\([^/]+?\\)\\(?:\\.git\\)?/?\\'" remote)
+        (list :type 'azure
+              :web-base (format "https://dev.azure.com/%s/%s/_git/%s"
+                                (match-string 1 remote)
+                                (match-string 2 remote)
+                                (match-string 3 remote))))
+
+       ;; ---- Generic SSH: git@host:owner/repo(.git) ----
        ((string-match "\\`[^@]+@\\([^:]+\\):\\(.+?\\)\\(?:\\.git\\)?/?\\'" remote)
-        (format "https://%s/%s"
-                (match-string 1 remote) (match-string 2 remote)))
-       ;; ssh:// or https:// form
+        (my/git-remote-info--classify (match-string 1 remote)
+                                      (format "https://%s/%s"
+                                              (match-string 1 remote)
+                                              (match-string 2 remote))))
+       ;; ---- Generic ssh:// or https:// ----
        ((string-match "\\`\\(?:ssh\\|https?\\)://\\(?:[^@/]+@\\)?\\([^/]+\\)/\\(.+?\\)\\(?:\\.git\\)?/?\\'" remote)
-        (format "https://%s/%s"
-                (match-string 1 remote) (match-string 2 remote)))
+        (my/git-remote-info--classify (match-string 1 remote)
+                                      (format "https://%s/%s"
+                                              (match-string 1 remote)
+                                              (match-string 2 remote))))
        (t nil))))
+
+  (defun my/git-remote-info--classify (host web-base)
+    "Build a remote-info plist for a non-Azure HOST with WEB-BASE."
+    (list :type (cond
+                 ((string-match-p "github" host) 'github)
+                 ((string-match-p "gitlab" host) 'gitlab)
+                 ((string-match-p "bitbucket" host) 'bitbucket)
+                 (t 'generic))
+          :web-base web-base))
+
+  (defun my/git-remote-web-base ()
+    "Return just the web base URL of `origin', or nil."
+    (plist-get (my/git-remote-info) :web-base))
+
+  (defun my/commit-url (info hash)
+    "Return the commit web URL for HASH given remote INFO plist."
+    (let ((base (plist-get info :web-base)))
+      (pcase (plist-get info :type)
+        ;; Azure DevOps: .../_git/REPO/commit/HASH
+        ('azure (format "%s/commit/%s" base hash))
+        ;; Bitbucket uses /commits/ (plural)
+        ('bitbucket (format "%s/commits/%s" base hash))
+        ;; GitHub / GitLab / generic
+        (_ (format "%s/commit/%s" base hash)))))
+
+  (defun my/pr-for-commit-url (info hash)
+    "Return a URL that shows the PR(s) for HASH, when the host supports it.
+Azure DevOps has a direct \"pull requests for this commit\" view."
+    (pcase (plist-get info :type)
+      ('azure (format "%s/commit/%s?_a=pullrequests"
+                      (plist-get info :web-base) hash))
+      (_ nil)))
 
   (defun my/commit-hash-at-line ()
     "Return the commit hash that last touched the current line, or nil.
@@ -1056,55 +1120,69 @@ Uncommitted lines (all-zero hash) return nil."
             hash)))))
 
   (defun my/blamer-browse-commit ()
-    "Open the GitHub commit page for the line under point.
-GitHub shows the associated PR link at the top of the commit page."
+    "Open the commit web page for the line under point.
+On Azure DevOps, GitHub, etc. the commit page links its pull request."
     (interactive)
-    (let ((base (my/git-remote-web-base))
+    (let ((info (my/git-remote-info))
           (hash (my/commit-hash-at-line)))
       (cond
-       ((not base) (user-error "No usable git origin remote"))
+       ((not info) (user-error "No usable/recognized git origin remote"))
        ((not hash) (user-error "No committed hash for this line (uncommitted?)"))
-       (t (browse-url (format "%s/commit/%s" base hash))
-          (message "Opening commit %s" (substring hash 0 (min 8 (length hash))))))))
+       (t (browse-url (my/commit-url info hash))
+          (message "Opening commit %s (%s)"
+                   (substring hash 0 (min 8 (length hash)))
+                   (plist-get info :type))))))
 
   (defun my/blamer-browse-pr ()
-    "Open the PR that introduced the commit under point, using the `gh' CLI.
-Requires an authenticated GitHub CLI (`gh auth login').  Falls back to
-the commit page when no PR is found."
+    "Open the pull request(s) for the commit under point.
+Azure DevOps: opens the built-in \"pull requests for this commit\" view.
+GitHub (with authenticated `gh' CLI): jumps straight to the PR.
+Otherwise falls back to the commit page, which links the PR."
     (interactive)
-    (let ((hash (my/commit-hash-at-line)))
+    (let ((info (my/git-remote-info))
+          (hash (my/commit-hash-at-line)))
+      (unless info (user-error "No usable/recognized git origin remote"))
       (unless hash (user-error "No committed hash for this line (uncommitted?)"))
-      (unless (executable-find "gh")
-        (user-error "GitHub CLI (gh) not installed"))
-      (let ((url (string-trim
-                  (with-temp-buffer
-                    (call-process "gh" nil t nil "pr" "list" "--state" "all"
-                                  "--search" hash "--json" "url"
-                                  "--jq" ".[0].url // empty")
-                    (buffer-string)))))
-        (if (string-empty-p url)
-            (progn
-              (message "No PR found for %s — opening commit page instead"
-                       (substring hash 0 (min 8 (length hash))))
-              (my/blamer-browse-commit))
-          (browse-url url)
-          (message "Opening PR %s" url)))))
+      (pcase (plist-get info :type)
+        ;; Azure DevOps: direct "PRs for this commit" URL, no CLI needed.
+        ('azure
+         (browse-url (my/pr-for-commit-url info hash))
+         (message "Opening PRs for commit %s"
+                  (substring hash 0 (min 8 (length hash)))))
+        ;; GitHub: use gh CLI if available; else fall back to commit page.
+        ('github
+         (if (executable-find "gh")
+             (let ((url (string-trim
+                         (with-temp-buffer
+                           (call-process "gh" nil t nil "pr" "list"
+                                         "--state" "all" "--search" hash
+                                         "--json" "url" "--jq" ".[0].url // empty")
+                           (buffer-string)))))
+               (if (string-empty-p url)
+                   (progn (message "No PR found — opening commit page")
+                          (my/blamer-browse-commit))
+                 (browse-url url)
+                 (message "Opening PR %s" url)))
+           (message "gh CLI not installed — opening commit page")
+           (my/blamer-browse-commit)))
+        ;; Everyone else: commit page links the PR/MR.
+        (_ (my/blamer-browse-commit)))))
 
-  ;; Keybindings: SPC g o = open commit page (PR link is on that page),
-  ;;              SPC g O = jump straight to the PR via gh.
+  ;; Keybindings: SPC g o = open commit page,
+  ;;              SPC g O = open the PR(s) for this commit.
   (spacemacs/set-leader-keys "g o" 'my/blamer-browse-commit)
   (spacemacs/set-leader-keys "g O" 'my/blamer-browse-pr)
 
   ;; Make the inline blame text itself clickable:
-  ;;   left click  -> open commit page (has the PR link)
+  ;;   left click  -> open commit page (links the PR)
   ;;   right click -> copy the commit hash
   (with-eval-after-load 'blamer
     (setq blamer-bindings
           '(("<mouse-1>" . (lambda (commit-info)
-                             (let ((base (my/git-remote-web-base))
+                             (let ((info (my/git-remote-info))
                                    (hash (plist-get commit-info :commit-hash)))
-                               (when (and base hash)
-                                 (browse-url (format "%s/commit/%s" base hash))))))
+                               (when (and info hash)
+                                 (browse-url (my/commit-url info hash))))))
             ("<mouse-3>" . (lambda (commit-info)
                              (let ((hash (plist-get commit-info :commit-hash)))
                                (when hash
