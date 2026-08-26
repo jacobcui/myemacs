@@ -46,6 +46,28 @@ After making changes, commit and push to allow syncing to other laptops.
 - **Otherwise**: Opens in a new window (doesn't replace Magit buffer)
 - **Keybinding**: `C-o` to explicitly open file in other window
 
+### Jira Configuration
+
+- **Client**: `jira.el` (listed in `dotspacemacs-additional-packages`) — magit-style tabular dashboard for Jira Cloud
+- **Credentials**: `~/.authinfo` entry — `machine nsw-education.atlassian.net login <email> password <Jira API token>` (no `https://` prefix)
+- **Entry points** (leader prefix `SPC o j`):
+  - `SPC o j b` — open board dashboard (`jira-issues`)
+  - `SPC o j m` — MY issues (all)
+  - `SPC o j r` — open the **Jira setup screen** (`M-x customize-group RET my-jira`): edit URL, email, sprint boards, fix-version project, current sprint/version, and page size in one buffer; saving persists and re-applies
+  - `SPC o j R` — re-apply settings to jira.el (after manual edits)
+  - `M-x my/jira-test-connection` — verify URL + credentials (fetches my profile)
+  - `SPC o j s` — show one issue by key
+  - `SPC o j d` / `SPC o j D` — MY / ALL issues on a board id
+- **Sprint filters** (prompts complete against the real sprint names; `my-jira-issues-fetch-all-pages` (default ON) loads EVERY matching issue into one screen by walking all `nextPageToken` pages — Jira Cloud caps each request at 100):
+  - `SPC o j p` — MY issues in a sprint
+  - `SPC o j a` — ALL issues in a sprint
+  - Sprint naming varies: `Sprint NN` (≤36), `AI Sprint NN` (37–65), `AIE Sprint NN` (66+) — always pick from the completion list
+- **Fix version filters** (completes against project AIE's versions):
+  - `SPC o j v` — MY issues in a fix version
+  - `SPC o j V` — ALL issues in a fix version
+- **Behavior notes**: commands pin the query so every refresh (`?` → `g`/`l`, pagination) keeps the filter; empty prompt input falls back to the sprint/fix version configured in the setup screen (`SPC o j r`); typing a new name in the prompt also updates it for the session; completion is strict (rejects typos) but falls back to free text rather than aborting; name/version lists are cached 10 minutes.
+- **Config knobs** (all in the Customize group `my-jira`, i.e. `SPC o j r`): `my-jira-url`, `my-jira-email`, `my-jira-sprint-boards` (default `'("1726" "1736")`), `my-jira-fix-version-project` (default `"AIE"`), `my-jira-current-sprint`, `my-jira-current-fix-version`, page size `my-jira-issues-max-results` (default 100; per-request cap, Jira Cloud clamps to 100 anyway), and `my-jira-issues-fetch-all-pages` (default `t`; set `nil` to page 100-at-a-time with `?` → `M-n`/`M-p`).  Saving any value re-applies it immediately.
+
 ### SQL Configuration
 
 - **SQL layer**: Enabled for SQL file editing

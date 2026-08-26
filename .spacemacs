@@ -608,6 +608,17 @@ before packages are loaded."
   ;; Fix Magit version conflict with transient (built-in package)
   (setq package-install-upgrade-built-in t)
 
+  ;; jira.el (and nightly magit/forge) need a recent transient.  Emacs 30.2
+  ;; bundles transient 0.7.2.2, which breaks jira.el's menus with
+  ;; "No applicable method: transient-init-value" (and breaks nightly magit).
+  ;; Ensure the ELPA (develop) transient is the one loaded -- and swap it in
+  ;; if an old one got loaded first (e.g. by some startup code path before
+  ;; package activation finished).
+  (when (and (featurep 'transient)
+             (version< (or transient-version "0") "0.8"))
+    (unload-feature 'transient t))
+  (require 'transient)
+
   ;; Kill all buffers with one key without confirmation
   ;; Excludes special buffers (*Messages*, etc.) and treemacs
   (defun spacemacs/kill-all-buffers-no-prompt ()
@@ -622,6 +633,19 @@ before packages are loaded."
             (kill-buffer buf))))))
 
   (spacemacs/set-leader-keys "b K" 'spacemacs/kill-all-buffers-no-prompt)
+
+  ;; C-x C-b (list-buffers): the *Buffer List* window opens but is NOT
+  ;; selected (Emacs 30's list-buffers uses display-buffer, which never
+  ;; selects the new window), so the cursor stays in the original window.
+  ;; Select the *Buffer List* window so the cursor lands in it by default.
+  (defun my/select-buffer-list-window (&rest _)
+    "Select the window showing the *Buffer List* buffer.
+The &rest argument ignores the prefix arg that list-buffers passes to
+its advice functions."
+    (when-let ((buf (get-buffer "*Buffer List*"))
+               (win (get-buffer-window buf)))
+      (select-window win)))
+  (advice-add 'list-buffers :after #'my/select-buffer-list-window)
 
   ;; Open treemacs automatically on startup
   (treemacs)
@@ -678,30 +702,34 @@ before packages are loaded."
 
   ;; Magit configuration
   ;; Visit files from Magit in ANOTHER window so the Magit buffer stays open.
-  ;; RET on a file/hunk now opens it beside Magit instead of replacing it.
-  ;; (Magit has no `magit-display-file-buffer-function' variable, which is why
-  ;; the previous setq had no effect; remapping the visit keys is the supported
-  ;; way to do this.)
-  (with-eval-after-load 'magit-diff
-    ;; RET / C-o visit in the other window (reuses a window already showing the
-    ;; file when possible, otherwise splits).
-    (define-key magit-diff-mode-map (kbd "RET")
-                'magit-diff-visit-file-other-window)
-    (define-key magit-diff-mode-map (kbd "C-o")
-                'magit-diff-visit-file-other-window)
-    ;; Same for diff sections shown inside the status buffer.
-    (define-key magit-status-mode-map (kbd "RET")
-                'magit-diff-visit-file-other-window)
-    (define-key magit-status-mode-map (kbd "C-o")
-                'magit-diff-visit-file-other-window))
+  ;;
+  ;; This has to be done in the *section* keymaps, not in `magit-status-mode-map'
+  ;; / `magit-diff-mode-map'.  Magit hangs `magit-file-section-map' and
+  ;; `magit-hunk-section-map' off the section text as a `keymap' text property,
+  ;; and that outranks both the major-mode map and Evil's state maps.  So a RET
+  ;; binding in the mode map never fires on a file or hunk -- while it *does*
+  ;; hijack RET on the branch header, commit lines and section headings, where
+  ;; it must stay `magit-visit-ref' / `magit-show-commit' / `magit-diff-unstaged'.
+  ;;
+  ;; S-<return> keeps evil-collection's same-window visit as an escape hatch.
+  (defun my/magit-visit-file-other-window-bindings (&rest _)
+    "Bind RET on file/hunk sections to visit the file in another window."
+    (define-key magit-file-section-map (kbd "RET")
+                #'magit-diff-visit-worktree-file-other-window)
+    (define-key magit-hunk-section-map (kbd "RET")
+                #'magit-diff-visit-worktree-file-other-window))
 
-  ;; Spacemacs/evil rebind RET in Magit via evil-collection, so also override it
-  ;; there once that keymap is loaded (otherwise evil's normal-state RET wins).
+  (with-eval-after-load 'magit-diff
+    (my/magit-visit-file-other-window-bindings))
+
+  ;; evil-collection-magit rebinds RET in those same section maps from
+  ;; `evil-collection-magit-adjust-section-bindings', which runs *after*
+  ;; `evil-collection-magit' is provided -- i.e. after any `with-eval-after-load'
+  ;; on it.  Re-apply ours once it has had its say.
   (with-eval-after-load 'evil-collection-magit
-    (evil-collection-define-key 'normal 'magit-status-mode-map
-      (kbd "RET") 'magit-diff-visit-file-other-window)
-    (evil-collection-define-key 'normal 'magit-diff-mode-map
-      (kbd "RET") 'magit-diff-visit-file-other-window))
+    (advice-add 'evil-collection-magit-adjust-section-bindings :after
+                #'my/magit-visit-file-other-window-bindings)
+    (my/magit-visit-file-other-window-bindings))
 
   ;; LSP configuration
   (setq lsp-enable-hover t
@@ -1215,6 +1243,774 @@ Otherwise falls back to the commit page, which links the PR."
     (setq dumb-jump-selector 'completing-read
           dumb-jump-force-searcher 'rg))
   (add-hook 'xref-backend-functions #'dumb-jump-xref-activate)
+
+  ;; ------------------------------------------------------------------
+  ;; Jira integration
+  ;; ------------------------------------------------------------------
+  ;; Client: jira.el -- a magit-like tabular dashboard for browsing the board.
+  ;;
+  ;; Credentials live in ~/.authinfo (plaintext).  Add a line like:
+  ;;
+  ;;   machine YOURCOMPANY.atlassian.net login you@corp.com password JIRA_API_TOKEN
+  ;;
+  ;; (use the *host only*, no https:// prefix, no port).  To encrypt later,
+  ;; rename it to ~/.authinfo.gpg -- jira.el reads it via auth-source.
+
+  ;; All Jira settings live in the Customize group `my-jira'.  Open the
+  ;; setup screen with  SPC o j r  (or M-x my/jira-setup), edit values and
+  ;; press "Apply and Save" (C-x C-s).  Saving re-applies the config to
+  ;; jira.el immediately AND persists it across restarts (values are
+  ;; written to the auto-generated `dotspacemacs/emacs-custom-settings'
+  ;; block at the bottom of this file).  To add a new setting later, just
+  ;; add one more defcustom to this group -- it appears in the same screen.
+  (defgroup my-jira nil
+    "My Jira integration settings (jira.el dashboard + helper commands)."
+    :group 'applications
+    :prefix "my-jira-")
+
+  (defun my/jira--custom-set (sym val)
+    "Set SYM to VAL, then re-apply the Jira configuration.
+Used as the `:set' function of every `my-jira' option so that saving a
+value in the setup screen (SPC o j r) takes effect immediately."
+    (set-default sym val)
+    ;; Invalidate caches that depend on these settings (if already defined).
+    (when (boundp 'my/jira--sprint-names-cache)
+      (setq my/jira--sprint-names-cache nil))
+    (when (boundp 'my/jira--fix-version-names-cache)
+      (setq my/jira--fix-version-names-cache nil))
+    (when (fboundp 'my/jira-configure)
+      (my/jira-configure)))
+
+  (defcustom my-jira-url "https://nsw-education.atlassian.net"
+    "Your Jira Cloud site, e.g. \"https://acme.atlassian.net\".
+Used as `jira-base-url' and for auth-source `machine' matching."
+    :type 'string
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-email "jacob.cui1@det.nsw.edu.au"
+    "Corp email / auth-source login used as `jira-username'."
+    :type 'string
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-issues-max-results 100
+    "Max records requested per API call (Jira Cloud caps this at 100).
+jira.el's default is 30; 100 means status sorting / filtering applies
+across more than one page of results.  Also used for sprint-name fetches."
+    :type 'integer
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-issues-fetch-all-pages t
+    "When non-nil, load EVERY matching issue into one dashboard screen.
+Jira Cloud returns at most 100 issues per API request (a hard server
+cap), so without this you see one page at a time and page with
+`?' then `M-n' / `M-p'.  With it on, the my/jira-* display commands
+walk every nextPageToken page and merge all issues into the table.
+Note: pressing `g' (refresh) from inside the dashboard returns to the
+paged view; re-run the my/jira-* command to load all pages again."
+    :type 'boolean
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-sprint-boards '("1726" "1736")
+    "AIE board ids used to collect sprint names for completion."
+    :type '(repeat string)
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-fix-version-project "AIE"
+    "Project key whose fix versions are offered for completion."
+    :type 'string
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-current-sprint nil
+    "Sprint used as the default by `my/jira-sprint-issues' and
+`my/jira-sprint-all-issues' when invoked with an empty name.
+Edit it in the setup screen (SPC o j r)."
+    :type '(choice (const :tag "None" nil) string)
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defcustom my-jira-current-fix-version nil
+    "Fix version used as the default by `my/jira-fix-version-issues' and
+`my/jira-fix-version-all-issues' when invoked with an empty name.
+Edit it in the setup screen (SPC o j r)."
+    :type '(choice (const :tag "None" nil) string)
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defun my/jira-host ()
+    "Return the bare host of `my-jira-url' (for auth-source `machine' matching)."
+    (url-host (url-generic-parse-url my-jira-url)))
+
+  (defun my/jira-api-token ()
+    "Look up the Jira API token from ~/.authinfo for `my-jira-url'.
+Falls back to a host-only match if the login does not match."
+    (let* ((host (my/jira-host))
+           (found (or (car (auth-source-search :host host :user my-jira-email
+                                               :require '(:secret) :max 1))
+                      (car (auth-source-search :host host
+                                               :require '(:secret) :max 1)))))
+      (when found
+        (let ((secret (plist-get found :secret)))
+          (if (functionp secret) (funcall secret) secret)))))
+
+  (defun my/jira-configure ()
+    "Push the `my-jira' settings into jira.el.
+Safe to call repeatedly; run it after reloads to refresh the token.
+Saving any value in the setup screen (SPC o j r) also calls this."
+    (interactive)
+    (let ((token (or (my/jira-api-token) "")))
+      ;; --- jira (dashboard / board view) ---
+      (when (boundp 'jira-base-url)
+        (setq jira-base-url my-jira-url
+              jira-username my-jira-email
+              jira-api-version 3
+              ;; Jira Cloud API token, NOT a Personal Access Token.
+              jira-token-is-personal-access-token nil
+              jira-token token
+              ;; Page size: `my-jira-issues-max-results' (default 100) so
+              ;; status sorting / filtering applies across more than one
+              ;; page of results.  jira.el's own default is 30.
+              jira-issues-max-results my-jira-issues-max-results)))
+    (when (called-interactively-p 'interactive)
+      (message "Jira configured: %s (page size %d, token %s)"
+               my-jira-url
+               my-jira-issues-max-results
+               (if (string-empty-p (or (my/jira-api-token) "")) "MISSING" "loaded"))))
+
+  ;; Apply now (covers the case where a package is already loaded) AND after
+  ;; each package loads lazily (covers autoload-on-first-use).
+  (my/jira-configure)
+  (with-eval-after-load 'jira (my/jira-configure))
+  ;; 'SPC o j b' autoloads jira-issues.el directly (feature 'jira' is never
+  ;; loaded), so also re-apply credentials when that file comes in.
+  (with-eval-after-load 'jira-issues (my/jira-configure))
+
+  ;; ---- evil integration for jira.el buffers ----
+  ;; jira.el's detail/issues buffers define their own single-key bindings
+  ;; (?, U, g, C, O, f, ...) on plain major-mode maps copied from
+  ;; magit-section-mode-map.  With evil (vim) enabled, evil's NORMAL state
+  ;; shadows them -- e.g. `?' becomes `evil-search-backward', so pressing ?
+  ;; then U then e just builds a "?Ue" search string in the echo area.
+  ;; Fix: put these buffers in evil EMACS state (same trick magit uses), so
+  ;; the packages' own keys reach their keymaps directly.
+  (with-eval-after-load 'evil
+    (dolist (m '(jira-detail-mode jira-issues-mode))
+      (when (fboundp 'evil-set-initial-state)
+        (evil-set-initial-state m 'emacs))))
+  ;; Some jira buffers are created/derived in a way that re-enters normal
+  ;; state; force emacs state on entry as a belt-and-suspenders measure.
+  (add-hook 'jira-detail-mode-hook
+            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
+  (add-hook 'jira-issues-mode-hook
+            (lambda () (when (fboundp 'evil-emacs-state) (evil-emacs-state))))
+  ;; Open the board dashboard:  M-x jira-issues   (or SPC o j b)
+  ;; Transient menu inside the dashboard:  ?
+  ;;
+  ;; NOTE: jira-issues (SPC o j b) loads its data asynchronously and renders on
+  ;; the tablist revert hook.  If the table looks empty/stuck right after
+  ;; opening, press `g' to refresh, or open the filter menu with `?'.  The
+  ;; helpers below force a query so you never depend on transient defaults.
+
+  (defun my/jira-my-issues ()
+    "Open the jira.el dashboard and force-show issues assigned to me."
+    (interactive)
+    (my/jira-configure)
+    (require 'jira)
+    (my/jira--display-jql "assignee = currentUser() ORDER BY updated DESC"))
+
+
+  (defun my/jira--normalize-sprint (sprint)
+    "Strip whitespace and surrounding quotes from SPRINT."
+    (setq sprint (string-trim sprint))
+    (when (and (> (length sprint) 1)
+               (or (and (eq (aref sprint 0) ?\")
+                        (eq (aref sprint (1- (length sprint))) ?\"))
+                   (and (eq (aref sprint 0) ?\')
+                        (eq (aref sprint (1- (length sprint))) ?\'))))
+      (setq sprint (substring sprint 1 -1)))
+    sprint)
+
+  (defun my/jira--fetch-json (url)
+    "Synchronously GET URL with the configured Jira auth and return parsed JSON.
+Signals an error on timeout (10s) so callers fall back to free-text input."
+    (let ((url-request-method "GET")
+          (url-request-extra-headers
+           (list (cons "Authorization"
+                       (jira-api--auth-header jira-username (or (my/jira-api-token) ""))))))
+      (let ((buf (url-retrieve-synchronously url nil nil 10)))
+        (unless buf (error "Timeout fetching %s" url))
+        (with-current-buffer buf
+          (goto-char (point-min))
+          (search-forward "\n\n")
+          (json-read)))))
+
+  (defvar my/jira--sprint-names-cache nil
+    "Cache: (timestamp . list-of-sprint-names) for `my/jira--sprint-names'.")
+
+  (defun my/jira--sprint-names ()
+    "Return the deduplicated sprint names for `my-jira-sprint-boards'.
+Fetches all pages synchronously; cached for 10 minutes.  Returns nil on
+any error (callers fall back to free-text input)."
+    (let ((now (float-time)))
+      (if (and my/jira--sprint-names-cache
+               (< (- now (car my/jira--sprint-names-cache)) 600))
+          (cdr my/jira--sprint-names-cache)
+        (let ((names '()))
+          (dolist (board my-jira-sprint-boards)
+            (condition-case nil
+                (let ((start 0) (done nil))
+                  (while (not done)
+                    (let* ((url (format
+                                 "%s/rest/agile/1.0/board/%s/sprint?state=active,closed,future&maxResults=%d&startAt=%d"
+                                 jira-base-url board my-jira-issues-max-results start))
+                           (data (my/jira--fetch-json url))
+                           ;; json-read may return the JSON array as a
+                           ;; vector or a list depending on the caller.
+                           (vs (let ((raw (cdr (assoc 'values data))))
+                                 (if (vectorp raw) (append raw nil) raw))))
+                      (dolist (s vs)
+                        (push (cdr (assoc 'name s)) names))
+                      (setq done (or (null vs) (eq (cdr (assoc 'isLast data)) t)))
+                      (setq start (+ start (length vs))))))
+              (error nil)))
+          (let ((all (seq-uniq (reverse names))))
+            (setq my/jira--sprint-names-cache (cons (float-time) all))
+            all)))))
+
+  (defun my/jira--read-sprint ()
+    "Read a sprint name, falling back to `my-jira-current-sprint' when empty.
+Completes against the real sprint names fetched from Jira when possible.
+Just RET uses the current sprint; typing a name also updates
+`my-jira-current-sprint'.  Signals a user-error when no sprint is set."
+    (my/jira-configure)
+    (require 'jira)
+    (let* ((names (my/jira--sprint-names))
+           ;; Always include the current value so RET on the default can
+           ;; never be rejected by the strict matcher; if a strict match is
+           ;; still rejected, fall back to free-text input (never abort).
+           (coll (if my-jira-current-sprint
+                     (seq-uniq (cons my-jira-current-sprint names))
+                   names))
+           (prompt (format "Jira sprint (default %s): "
+                           (or my-jira-current-sprint "none")))
+           (input (if coll
+                      (condition-case err
+                          (completing-read prompt coll nil t my-jira-current-sprint)
+                        (error (read-string prompt nil nil my-jira-current-sprint)))
+                    (read-string prompt nil nil my-jira-current-sprint)))
+           (sprint (if (stringp input) (my/jira--normalize-sprint input) "")))
+      (cond ((string-empty-p sprint)
+             (if my-jira-current-sprint
+                 my-jira-current-sprint
+               (user-error "No sprint set -- set it in the setup screen (SPC o j r) first")))
+            (t
+             (setq my-jira-current-sprint sprint)
+             sprint))))
+
+  (defun my/jira-sprint-issues (sprint)
+    "Show MY issues in SPRINT (e.g. \"AIE Sprint 74\") in the dashboard.
+With an empty SPRINT (just RET), use the sprint set in the setup
+screen (SPC o j r)."
+    (interactive (list (my/jira--read-sprint)))
+    (my/jira-configure)
+    (require 'jira)
+    (my/jira--display-jql
+     (format "assignee = currentUser() AND sprint = \"%s\" ORDER BY updated DESC"
+             sprint)))
+
+  (defun my/jira-sprint-all-issues (sprint)
+    "Show ALL issues in SPRINT (every assignee) in the dashboard.
+With an empty SPRINT (just RET), use the sprint set in the setup
+screen (SPC o j r)."
+    (interactive (list (my/jira--read-sprint)))
+    (my/jira-configure)
+    (require 'jira)
+    (my/jira--display-jql
+     (format "sprint = \"%s\" ORDER BY updated DESC" sprint)))
+
+
+  (defun my/jira--display-jql (jql)
+    "Open the jira.el dashboard and display issues matching JQL.
+Pins the query as the transient's `--jql=' argument BEFORE opening the
+dashboard, so even the INITIAL refresh already uses OUR query (no flash
+of the unfiltered default list), and later refreshes ('?' then 'g', 'l',
+tablist-revert, pagination) keep it too.
+When `my-jira-issues-fetch-all-pages' is non-nil, walks every
+nextPageToken page and merges ALL matching issues into one screen."
+    (require 'jira)
+    (when (boundp 'transient-values)
+      (setf (alist-get 'jira-issues-menu transient-values)
+            (list (concat "--jql=" jql))))
+    (jira-issues)
+    (if my-jira-issues-fetch-all-pages
+        (my/jira--fetch-all-when-idle jql 0)
+      (my/jira--fetch-when-idle jql 0)))
+
+  (defun my/jira--fetch-when-idle (jql attempt)
+    "Apply JQL to the issues table once it is idle, retrying ATTEMPT times.
+jira.el refuses new fetches while `jira-issues--loading-p' is non-nil, so
+keep retrying until the initial load finishes (or give up after 10s)."
+    (if (not (get-buffer "*Jira Issues*"))
+        nil
+      (if (not (and (boundp 'jira-issues--loading-p) jira-issues--loading-p))
+          (with-current-buffer "*Jira Issues*"
+            ;; Pin the query as the transient's `--jql=' argument too, so
+            ;; that later refreshes ('?' then 'g', 'l', tablist-revert,
+            ;; pagination) rebuild the SAME JQL instead of falling back to
+            ;; the transient defaults (--myself) and dumping all issues.
+            (when (boundp 'transient-values)
+              (setf (alist-get 'jira-issues-menu transient-values)
+                    (list (concat "--jql=" jql))))
+            (setq-local jira-issues--current-jql jql)
+            (when (fboundp 'jira-issues--fetch-and-display)
+              (jira-issues--fetch-and-display nil))
+            (message "Jira JQL: %s" jql))
+        (if (< attempt 50)
+            (run-with-timer 0.2 nil #'my/jira--fetch-when-idle jql (1+ attempt))
+          (message "Jira: timed out waiting for the initial load")))))
+
+  (defun my/jira--search-sync (params)
+    "Synchronously call the Jira search endpoint with PARAMS (alist).
+Returns the parsed response alist, or nil on failure.  Uses the same
+endpoint jira.el auto-detected (search/jql, falling back to search)."
+    (let ((endpoint (or jira-search-endpoint "search/jql")))
+      (condition-case err
+          (let* ((response (jira-api-call "GET" endpoint :params params :sync t))
+                 (status (request-response-status-code response)))
+            (cond ((and response (= status 200))
+                   (request-response-data response))
+                  ;; Old Jira servers lack search/jql: retry once on /search.
+                  ((and response (= status 404) (equal endpoint "search/jql"))
+                   (let ((resp (jira-api-call "GET" "search" :params params :sync t)))
+                     (when (and resp (= (request-response-status-code resp) 200))
+                       (request-response-data resp))))
+                  (t nil)))
+        (error (message "Jira search sync failed: %S" err) nil))))
+
+  (defun my/jira--fetch-all-issues (jql)
+    "Fetch ALL issues matching JQL by walking every nextPageToken page.
+Returns a vector of issue alists (merged across pages), or nil on error.
+Jira Cloud caps each request at 100 results regardless of
+`jira-issues-max-results', so this loops until no token remains."
+    (let* ((parent (lambda (fd) (jira-table-field-parent jira-issues-fields fd)))
+           (fields (append (mapcar parent jira-issues-table-fields)
+                           jira-issues-required-fields))
+           (fields-str (mapconcat (lambda (x) (format "%s" x))
+                                  (cl-remove nil fields) ","))
+           (all (vector))
+           (token nil)
+           (done nil))
+      (while (not done)
+        (let* ((params `(("jql" . ,jql)
+                         ("maxResults" . ,jira-issues-max-results)
+                         ("fields" . ,fields-str)))
+               (params (if token (append params `(("nextPageToken" . ,token))) params))
+               (data (my/jira--search-sync params)))
+          (if (null data)
+              (setq done t)   ;; stop on error, keep what we have
+            (let* ((issues (or (cdr (assoc 'issues data)) (vector)))
+                   (next (cdr (assoc 'nextPageToken data))))
+              (setq all (vconcat all issues))
+              (setq token next)
+              (setq done (null next))))))
+      (when (> (length all) 0) all)))
+
+  (defun my/jira--fetch-all-when-idle (jql attempt)
+    "Once the dashboard is idle, load EVERY page of JQL into the table.
+Retries ATTEMPT times while `jira-issues--loading-p' is non-nil (same
+strategy as `my/jira--fetch-when-idle').  Renders the merged result
+directly via `tabulated-list-entries' so all issues appear at once."
+    (if (not (get-buffer "*Jira Issues*"))
+        nil
+      (if (not (and (boundp 'jira-issues--loading-p) jira-issues--loading-p))
+          (with-current-buffer "*Jira Issues*"
+            ;; Keep the JQL pinned for later refreshes, as the paged path does.
+            (when (boundp 'transient-values)
+              (setf (alist-get 'jira-issues-menu transient-values)
+                    (list (concat "--jql=" jql))))
+            (setq-local jira-issues--current-jql jql)
+            (let ((issues (my/jira--fetch-all-issues jql)))
+              (if (null issues)
+                  (message "Jira: could not load all pages for %s" jql)
+                (setq jira-issues--raw-issues issues)
+                (setq jira-issues--pagination-current nil
+                      jira-issues--pagination-next nil
+                      jira-issues--pagination-previous nil)
+                (setq tabulated-list-entries
+                      (mapcar #'jira-issues--data-format-issue issues))
+                (setq jira-issues-key-summary-map
+                      (jira-issues-store-issues-info issues))
+                (tabulated-list-print t)
+                (message "Jira JQL (%d issues, all pages): %s"
+                         (length issues) jql))))
+        (if (< attempt 50)
+            (run-with-timer 0.2 nil #'my/jira--fetch-all-when-idle jql (1+ attempt))
+          (message "Jira: timed out waiting for the initial load")))))
+
+  ;; --- fix version commands (mirror the sprint commands) ---
+  (defvar my/jira--fix-version-names-cache nil
+    "Cache: (timestamp . list-of-version-names) for `my/jira--fix-version-names'.")
+
+  (defun my/jira--fix-version-names ()
+    "Return the fix version names for `my-jira-fix-version-project', cached 10 min.
+Returns nil on error (callers fall back to free-text input)."
+    (let ((now (float-time)))
+      (if (and my/jira--fix-version-names-cache
+               (< (- now (car my/jira--fix-version-names-cache)) 600))
+          (cdr my/jira--fix-version-names-cache)
+        (let ((names '()))
+          (condition-case nil
+              (let* ((data (my/jira--fetch-json
+                            (format "%s/rest/api/3/project/%s/versions"
+                                    jira-base-url my-jira-fix-version-project)))
+                     ;; /versions returns a JSON array -> may be a vector.
+                     (vs (if (vectorp data) (append data nil) data)))
+                (dolist (v vs)
+                  (push (cdr (assoc 'name v)) names)))
+            (error nil))
+          (let ((all (seq-uniq (reverse names))))
+            (setq my/jira--fix-version-names-cache (cons (float-time) all))
+            all)))))
+
+  (defun my/jira--read-fix-version ()
+    "Read a fix version, falling back to `my-jira-current-fix-version' when empty.
+Completes against the real version names when possible; just RET uses the
+current fix version.  Signals a user-error when none is set."
+    (my/jira-configure)
+    (require 'jira)
+    (let* ((names (my/jira--fix-version-names))
+           (coll (if my-jira-current-fix-version
+                     (seq-uniq (cons my-jira-current-fix-version names))
+                   names))
+           (prompt (format "Jira fix version (default %s): "
+                           (or my-jira-current-fix-version "none")))
+           (input (if coll
+                      (condition-case err
+                          (completing-read prompt coll nil t my-jira-current-fix-version)
+                        (error (read-string prompt nil nil my-jira-current-fix-version)))
+                    (read-string prompt nil nil my-jira-current-fix-version)))
+           (version (if (stringp input) (my/jira--normalize-sprint input) "")))
+      (cond ((string-empty-p version)
+             (if my-jira-current-fix-version
+                 my-jira-current-fix-version
+               (user-error "No fix version set -- set it in the setup screen (SPC o j r) first")))
+            (t
+             (setq my-jira-current-fix-version version)
+             version))))
+
+  (defun my/jira-fix-version-issues (version)
+    "Show MY issues in fix version VERSION (e.g. \"eduChat 9\").
+With an empty VERSION (just RET), use the fix version set in the
+setup screen (SPC o j r)."
+    (interactive (list (my/jira--read-fix-version)))
+    (my/jira-configure)
+    (require 'jira)
+    (my/jira--display-jql
+     (format "assignee = currentUser() AND fixVersion = \"%s\" ORDER BY updated DESC"
+             version)))
+
+  (defun my/jira-fix-version-all-issues (version)
+    "Show ALL issues in fix version VERSION (every assignee).
+With an empty VERSION (just RET), use the fix version set in the
+setup screen (SPC o j r)."
+    (interactive (list (my/jira--read-fix-version)))
+    (my/jira-configure)
+    (require 'jira)
+    (my/jira--display-jql
+     (format "fixVersion = \"%s\" ORDER BY updated DESC" version)))
+
+
+  (defun my/jira-board-my-issues (board-id)
+    "Show MY cases on a Jira BOARD-ID in the jira.el dashboard.
+Prompts for the board id (e.g. 1739).  Looks up the board's backing
+filter via jira.el's own API layer (reliable auth + JSON parsing),
+then queries `filter = N AND assignee = currentUser()'."
+    (interactive "sJira board id (e.g. 1739): ")
+    (my/jira-configure)
+    (require 'jira)
+    (message "Looking up filter for board %s..." board-id)
+    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
+                       my-jira-url board-id)))
+      (jira-api-call
+       "GET" url
+       :callback
+       (lambda (data _response)
+         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
+           (if (not filter-id)
+               (message "Board %s returned no backing filter (response: %S)"
+                        board-id data)
+             (my/jira--display-jql
+              (format "filter = %s AND assignee = currentUser() ORDER BY updated DESC"
+                      filter-id)))))
+       :error
+       (lambda (&rest args)
+         (message "Board %s lookup failed: %S" board-id args)))))
+
+  (defun my/jira-board-all-issues (board-id)
+    "Show ALL issues on Jira BOARD-ID (not just mine) in the dashboard."
+    (interactive "sJira board id (e.g. 1739): ")
+    (my/jira-configure)
+    (require 'jira)
+    (let ((url (format "%s/rest/agile/1.0/board/%s/configuration"
+                       my-jira-url board-id)))
+      (jira-api-call
+       "GET" url
+       :callback
+       (lambda (data _response)
+         (let ((filter-id (alist-get 'id (alist-get 'filter data))))
+           (if (not filter-id)
+               (message "Board %s returned no backing filter" board-id)
+             (my/jira--display-jql
+              (format "filter = %s ORDER BY updated DESC" filter-id)))))
+       :error
+       (lambda (&rest args)
+         (message "Board %s lookup failed: %S" board-id args)))))
+
+  (defun my/jira-show-issue (key)
+    "Show a single Jira issue KEY (e.g. AIE-4233) in jira.el's detail view."
+    (interactive "sJira issue key: ")
+    (my/jira-configure)
+    (require 'jira)
+    ;; The detail view formats using cached fields/statuses; make sure the
+    ;; basic-data cache is warm, then show the issue.
+    (when (fboundp 'jira-api-get-basic-data)
+      (unless (and (boundp 'jira-fields) jira-fields)
+        (jira-api-get-basic-data)))
+    (if (fboundp 'jira-detail-show-issue)
+        (jira-detail-show-issue key)
+      (message "jira-detail-show-issue not available in this jira.el version")))
+
+  (defun my/jira-setup ()
+    "Open the Jira setup screen: the Customize buffer for group `my-jira'.
+Edit any value and press \"Apply and Save\" (C-x C-s); saving persists the
+value and re-applies it to jira.el immediately.  Add future settings by
+adding more defcustoms to the `my-jira' group."
+    (interactive)
+    (customize-group 'my-jira))
+
+  (defun my/jira-test-connection ()
+    "Verify the configured Jira URL and credentials by fetching my profile.
+Prints the account name/email on success, or an error message."
+    (interactive)
+    (my/jira-configure)
+    (require 'jira)
+    (condition-case err
+        (let* ((url (format "%s/rest/api/3/myself" my-jira-url))
+               (data (my/jira--fetch-json url)))
+          (message "Jira OK: %s <%s>"
+                   (cdr (assoc 'displayName data))
+                   (cdr (assoc 'emailAddress data))))
+      (error (message "Jira connection failed: %S" err))))
+
+  ;; Spacemacs leader shortcuts under  SPC o j  (user "o" prefix).
+  (spacemacs/declare-prefix "oj" "jira")
+  (spacemacs/set-leader-keys
+    "ojb" 'jira-issues                 ;; board dashboard (jira.el)
+    "ojm" 'my/jira-my-issues           ;; dashboard forced to MY issues
+    "ojp" 'my/jira-sprint-issues       ;; MY issues in a sprint (prompts for name)
+    "oja" 'my/jira-sprint-all-issues   ;; ALL issues in a sprint (prompts for name)
+    "ojv" 'my/jira-fix-version-issues    ;; MY issues in a fix version (prompts)
+    "ojV" 'my/jira-fix-version-all-issues ;; ALL issues in a fix version (prompts)
+    "ojd" 'my/jira-board-my-issues     ;; MY issues on a given board id (e.g. 1739)
+    "ojD" 'my/jira-board-all-issues    ;; ALL issues on a given board id
+    "ojs" 'my/jira-show-issue          ;; show one issue by key (detail view)
+    "ojr" 'my/jira-setup               ;; open the Jira setup screen (Customize)
+    "ojR" 'my/jira-configure)          ;; re-apply settings to jira.el (after manual edits)
+
+  ;; Minesweeper: start zoomed in and render the board with square cells
+  ;; ------------------------------------------------------------------
+  ;; 1. The minesweeper buffer opens at the default font size, which is
+  ;;    tiny.  We zoom the buffer with `text-scale-increase' (the same
+  ;;    mechanism as SPC z x +) every time the game starts.
+  ;; 2. Each cell is one character, and characters are much taller than
+  ;;    wide (JetBrains Mono: line 1.32em vs. char 0.6em), so a 10x10
+  ;;    board renders as a tall rectangle.  We fix this by displaying
+  ;;    each cell as "digit + one space" using a *display* text property.
+  ;;    That is purely visual: the buffer still holds one character per
+  ;;    cell, so all of the package's position arithmetic keeps working
+  ;;    after two small advices that undo the doubled display column.
+  ;; 3. Question marks (?), like Windows Minesweeper: `m' or right-click
+  ;;    cycles a hidden cell through flag -> ? -> unmarked; `.' toggles the
+  ;;    question mark directly.  A ? cell is not protected, so choosing it
+  ;;    still reveals it (use . when you're unsure about a cell).  Unlike
+  ;;    Windows, ? marks count toward the "N of M marked" footer total.
+  (defvar my-minesweeper-zoom-steps 4
+    "Text-scale steps (1.2x each) to zoom the minesweeper buffer at start.
+Fine-tune at any time with `SPC z x' (+/-), or edit this number.")
+  (defvar my-minesweeper-cell-pad 1
+    "Extra display spaces appended after each minesweeper cell character.
+1 makes each cell two characters wide, which makes a 10x10 board ~square
+with JetBrains Mono.  Increase it for wider cells.")
+  (defvar my-minesweeper-square-font nil
+    "Optional font family for the minesweeper buffer, e.g. \"Menlo\" or
+\"SF Mono\" (their lower line-height/char-width ratio lands the cells
+even closer to square).  nil = use your default font.")
+  (defvar my-minesweeper-font-remap nil
+    "Internal: face-remap cookie for `my-minesweeper-square-font'.")
+  (defvar my-minesweeper-questions (make-hash-table :test 'equal)
+    "Internal: holds 't at (row, col) for cells marked with a question mark (?).
+
+Like Windows Minesweeper's \"?\", a question-marked cell is not protected
+-- choosing it reveals it.  Unlike Windows, a ? cell DOES count toward the
+\"N of M marked\" footer total, just like a flag.")
+  (defface my-minesweeper-question-face
+    '((t (:foreground "#CC6600")))
+    "Face for question-marked cells in minesweeper." :group 'minesweeper-faces)
+
+  (defun my/minesweeper-pad-cell (val)
+    "After `minesweeper-insert-value' inserts a cell character, render it
+as the character followed by `my-minesweeper-cell-pad' spaces.
+
+The digit carries a `cursor' property so the point cursor is drawn on
+the cell character itself, not on the trailing padding space."
+    (put-text-property (1- (point)) (point) 'display
+                       (concat (propertize (char-to-string val) 'cursor t)
+                               (make-string my-minesweeper-cell-pad ?\s))))
+
+  (defun my/minesweeper-position (orig &rest args)
+    "Around-advice for `minesweeper-position': divide the column by the
+number of display columns each cell occupies (doubled by the padding),
+and recompute `in-bounds' with the corrected column."
+    (let ((pos (apply orig args)))
+      (setcar (cdr pos) (/ (cadr pos) (1+ my-minesweeper-cell-pad)))
+      (setcar (cddr pos) (minesweeper-in-bounds (car pos) (cadr pos)))
+      pos))
+
+  (defun my/minesweeper-next-line ()
+    "Like `minesweeper-next-line', but stay in the same cell column."
+    (interactive)
+    (when (< (line-number-at-pos) *minesweeper-board-height*)
+      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
+        (forward-line)
+        (forward-char column))))
+
+  (defun my/minesweeper-previous-line ()
+    "Like `previous-line', but stay in the same cell column."
+    (interactive)
+    (when (> (line-number-at-pos) 1)
+      (let ((column (/ (current-column) (1+ my-minesweeper-cell-pad))))
+        (forward-line -1)
+        (forward-char column))))
+
+  (defun my/minesweeper-questioned (row col)
+    "Return 't iff (ROW, COL) is marked with a question mark."
+    (gethash (list row col) my-minesweeper-questions))
+
+  (defun my/minesweeper-question (row col)
+    "Mark (ROW, COL) with a question mark.
+
+Counts toward the \"N of M marked\" footer total, so the marked number
+goes up by one, like a flag."
+    (unless (my/minesweeper-questioned row col)
+      (puthash (list row col) 't my-minesweeper-questions)
+      (setq *minesweeper-mark-count* (1+ *minesweeper-mark-count*))))
+
+  (defun my/minesweeper-unquestion (row col)
+    "Remove the question mark from (ROW, COL).
+
+Also removes it from the marked total."
+    (when (my/minesweeper-questioned row col)
+      (remhash (list row col) my-minesweeper-questions)
+      (setq *minesweeper-mark-count* (1- *minesweeper-mark-count*))))
+
+  (defun my/minesweeper-view-mine (orig row col &optional reveal)
+    "Around-advice for `minesweeper-view-mine': show ? for questioned cells."
+    (let ((val (funcall orig row col reveal)))
+      (if (and (eq val ?-) (my/minesweeper-questioned row col))
+          ??
+        val)))
+
+  (defun my/minesweeper-invert-mark (row col)
+    "Override `minesweeper-invert-mark': cycle flag -> ? -> unmarked."
+    (when (and (minesweeper-in-bounds row col)
+               (not (minesweeper-is-revealed row col)))
+      (cond ((minesweeper-marked row col)
+             (minesweeper-unmark row col)
+             (my/minesweeper-question row col))
+            ((my/minesweeper-questioned row col)
+             (my/minesweeper-unquestion row col))
+            (t
+             (minesweeper-mark row col)))))
+
+  (defun my/minesweeper-toggle-question ()
+    "Toggle the question mark on the cell at point.
+
+If the cell is flagged, the flag is converted into a question mark.
+Question-marked cells are not protected: choosing them reveals them."
+    (interactive)
+    (unless *minesweeper-game-over*
+      (cl-multiple-value-bind (row col in-bounds) (minesweeper-position)
+        (when in-bounds
+          (if (my/minesweeper-questioned row col)
+              (my/minesweeper-unquestion row col)
+            (when (minesweeper-marked row col)
+              (minesweeper-unmark row col))
+            (my/minesweeper-question row col))
+          (minesweeper-print-field)))))
+
+  (defun my/minesweeper-reveal (orig row col)
+    "Around-advice for `minesweeper-reveal': drop the ? once revealed."
+    (let ((result (funcall orig row col)))
+      (my/minesweeper-unquestion row col)
+      result))
+
+  (defun my/minesweeper-init (&rest _)
+    "After-advice for `minesweeper-init': reset all question marks."
+    (setq my-minesweeper-questions (make-hash-table :test 'equal)))
+
+  (defun my/minesweeper-setup ()
+    "Buffer-local display setup run whenever the minesweeper buffer is entered:
+zoom, optional square font, and line spacing.  Key bindings are applied by
+the `with-eval-after-load' block below so they survive config reloads."
+    (when (display-graphic-p)
+      (let ((current (or (bound-and-true-p text-scale-mode-amount) 0)))
+        (when (< current my-minesweeper-zoom-steps)
+          (text-scale-increase (- my-minesweeper-zoom-steps current)))))
+    (when (bound-and-true-p my-minesweeper-font-remap)
+      (face-remap-remove-relative my-minesweeper-font-remap)
+      (setq my-minesweeper-font-remap nil))
+    (when my-minesweeper-square-font
+      (setq my-minesweeper-font-remap
+            (face-remap-add-relative 'default :family my-minesweeper-square-font)))
+    (setq-local line-spacing nil))
+
+  (with-eval-after-load 'minesweeper
+    ;; This block is re-evaluated on every config reload (SPC f e R), so it
+    ;; must be idempotent: advice-remove is a no-op when an advice is not
+    ;; installed, and define-key / add-hook / puthash replace rather than
+    ;; duplicate.  That way the advices and key bindings below are re-applied
+    ;; cleanly on every load, not just the first one.
+    (advice-remove 'minesweeper-insert-value #'my/minesweeper-pad-cell)
+    (advice-add 'minesweeper-insert-value :after #'my/minesweeper-pad-cell)
+    (advice-remove 'minesweeper-position #'my/minesweeper-position)
+    (advice-add 'minesweeper-position :around #'my/minesweeper-position)
+    (advice-remove 'minesweeper-next-line #'my/minesweeper-next-line)
+    (advice-add 'minesweeper-next-line :override #'my/minesweeper-next-line)
+    (advice-remove 'minesweeper-view-mine #'my/minesweeper-view-mine)
+    (advice-add 'minesweeper-view-mine :around #'my/minesweeper-view-mine)
+    (advice-remove 'minesweeper-invert-mark #'my/minesweeper-invert-mark)
+    (advice-add 'minesweeper-invert-mark :override #'my/minesweeper-invert-mark)
+    (advice-remove 'minesweeper-reveal #'my/minesweeper-reveal)
+    (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
+    (advice-remove 'minesweeper-init #'my/minesweeper-init)
+    (advice-add 'minesweeper-init :after #'my/minesweeper-init)
+    (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
+    (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)
+    ;; Key bindings live here -- not in the mode hook -- so they exist as
+    ;; soon as the package loads and are refreshed by SPC f e R even if the
+    ;; game buffer is never re-entered (e.g. starting a new game from the
+    ;; end-of-game prompt).
+    (define-key minesweeper-mode-map (kbd "p") 'my/minesweeper-previous-line)
+    (define-key minesweeper-mode-map (kbd "C-p") 'my/minesweeper-previous-line)
+    (define-key minesweeper-mode-map (kbd ".") 'my/minesweeper-toggle-question)
+    (when (fboundp 'evil-define-key)
+      (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
+      (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
   )
 
 ;; Do not write anything past this comment. This is where Emacs will
