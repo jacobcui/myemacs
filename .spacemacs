@@ -634,10 +634,15 @@ before packages are loaded."
 
   (spacemacs/set-leader-keys "b K" 'spacemacs/kill-all-buffers-no-prompt)
 
-  ;; C-x C-b (list-buffers): the *Buffer List* window opens but is NOT
-  ;; selected (Emacs 30's list-buffers uses display-buffer, which never
-  ;; selects the new window), so the cursor stays in the original window.
-  ;; Select the *Buffer List* window so the cursor lands in it by default.
+  ;; C-x C-b: open the SAME bottom drawer as SPC b b (helm-mini) instead of
+  ;; the built-in list-buffers, which splits a window next to the current one.
+  (global-set-key (kbd "C-x C-b") 'helm-mini)
+
+  ;; If `list-buffers' is still invoked directly (M-x list-buffers), the
+  ;; *Buffer List* window opens but is NOT selected (Emacs 30's list-buffers
+  ;; uses display-buffer, which never selects the new window), so the cursor
+  ;; stays in the original window. Select the *Buffer List* window so the
+  ;; cursor lands in it by default.
   (defun my/select-buffer-list-window (&rest _)
     "Select the window showing the *Buffer List* buffer.
 The &rest argument ignores the prefix arg that list-buffers passes to
