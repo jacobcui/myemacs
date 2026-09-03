@@ -61,17 +61,30 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_SPACEMACS="$SCRIPT_DIR/.spacemacs"
 REPO_EMACS="$SCRIPT_DIR/.emacs"
 
-# if repo has a .spacemacs, use it as the source of truth
+# The repo .spacemacs is the single source of truth (synced across laptops).
+# deploy-spacemacs.sh installs it "smartly": it backs up the current file,
+# reports per-section settings that exist only in ~/.spacemacs, and never
+# touches ~/.spacemacs.local (machine-local settings, auto-loaded at the end
+# of the shared config's user-config).  The legacy runtime patching further
+# below only runs when there is NO repo .spacemacs and we patch a
+# Spacemacs-generated ~/.spacemacs instead.
+REPO_SPACEMACS_MODE=0
 if [ -f "$REPO_SPACEMACS" ]; then
-    echo "==> Installing .spacemacs from repo..."
-    cp "$REPO_SPACEMACS" "$SPACEMACS"
-    echo "    [done] copied to $SPACEMACS"
+    REPO_SPACEMACS_MODE=1
+    if [ -x "$SCRIPT_DIR/deploy-spacemacs.sh" ]; then
+        echo "==> Deploying .spacemacs from repo (smart deploy)..."
+        "$SCRIPT_DIR/deploy-spacemacs.sh"
+    else
+        echo "==> Installing .spacemacs from repo (plain copy)..."
+        cp "$REPO_SPACEMACS" "$SPACEMACS"
+        echo "    [done] copied to $SPACEMACS"
+    fi
 else
     if [ ! -f "$SPACEMACS" ]; then
         echo "No ~/.spacemacs found. Run Spacemacs once to generate it, then re-run this script."
         exit 1
     fi
-    echo "==> Patching $SPACEMACS..."
+    echo "==> Patching $SPACEMACS (no repo .spacemacs present)..."
 fi
 
 # also install .emacs from repo (user configs)
@@ -91,6 +104,12 @@ setval() {
         echo "    [done] $key → $value"
     fi
 }
+
+# ---- legacy runtime patching ------------------------------------------
+# Only when NO repo .spacemacs was deployed above.  When ~/.spacemacs came
+# from the repo, patching it here would silently diverge it from the repo
+# copy again; make those changes in ./.spacemacs and re-run setup.sh instead.
+if [ "$REPO_SPACEMACS_MODE" -ne 1 ]; then
 
 # load org early to prevent version mismatch
 if grep -q "(require 'org)" "$SPACEMACS"; then
@@ -173,5 +192,7 @@ else
     sed "${SED_INPLACE[@]}" 's/dotspacemacs-default-font.*"Source Code Pro"/dotspacemacs-default-font '"'"'("JetBrainsMono Nerd Font"/' "$SPACEMACS"
     echo "    [done] font set to JetBrainsMono Nerd Font"
 fi
+
+fi  # end legacy runtime patching (repo-mode skips)
 
 echo "==> Done. Restart Emacs or SPC f e R to reload."

@@ -2064,6 +2064,21 @@ and on window resize."
     (when (fboundp 'evil-define-key)
       (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
       (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
+
+  ;; ===== Machine-local overrides =====================================
+  ;; Laptop-specific settings (absolute paths, fonts, per-host tweaks,
+  ;; opened-files helpers, ...) must NOT be committed to this repo.  Put
+  ;; them in ~/.spacemacs.local instead: it is loaded here, at the very
+  ;; end of user-config, and deploy-spacemacs.sh never touches it, so it
+  ;; survives every deploy.  Keep the code below identical on all
+  ;; machines; per-machine differences belong in ~/.spacemacs.local.
+  ;; NOTE: this runs late, so it can only override settings that are read
+  ;; after startup (hooks, keymaps, user-land vars).  dotspacemacs-*
+  ;; startup knobs are consumed before this point and must stay in the
+  ;; shared file (edit it in the repo and re-deploy).
+  (let ((spacemacs-local-file (expand-file-name "~/.spacemacs.local")))
+    (when (file-exists-p spacemacs-local-file)
+      (load spacemacs-local-file nil :nomessage)))
   )
 
 ;; Do not write anything past this comment. This is where Emacs will

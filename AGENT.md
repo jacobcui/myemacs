@@ -6,16 +6,29 @@ This repository contains my Spacemacs configuration for syncing across multiple 
 
 ## Configuration Structure
 
-### Dual Configuration Files
+### Configuration Files (single source of truth)
 
-- **Primary config**: `~/.spacemacs` - The actual Spacemacs configuration file used by Emacs
-- **Synced copy**: `./.spacemacs` - A copy in this repository for version control and syncing
+- **Canonical config**: `./.spacemacs` in this repository - the ONLY file to edit.
+- **Live config**: `~/.spacemacs` on each laptop - a deployed copy managed by
+  `./deploy-spacemacs.sh` (or `./setup.sh`).
+- **Machine-local settings**: `~/.spacemacs.local` on each laptop - auto-loaded at the very end of
+  `dotspacemacs/user-config` (guarded, only when the file exists) and NEVER touched by the deploy
+  script, so it survives every deploy.
 
-**Important**: When modifying the configuration, ALWAYS update BOTH files to keep them in sync:
-1. `/Users/Jacob.Cui1/.spacemacs` (home directory)
-2. `/Users/Jacob.Cui1/projects/myemacs/.spacemacs` (repository)
+**Workflow**: edit `./.spacemacs`, commit and push, then run `./deploy-spacemacs.sh` on each laptop.
+The deploy script:
 
-After making changes, commit and push to allow syncing to other laptops.
+1. backs up the current `~/.spacemacs` (`~/.spacemacs.bak.<timestamp>`, last 5 kept),
+2. reports per-section settings that exist only in `~/.spacemacs` (content a plain copy would drop),
+   so anything still wanted can be ported into `~/.spacemacs.local`, then
+3. replaces `~/.spacemacs` with the repo file. Run `./deploy-spacemacs.sh --dry-run` to preview.
+
+Do NOT hand-edit `~/.spacemacs` anymore: local edits are overwritten on the next deploy and never
+reach other machines. Shared config belongs in `./.spacemacs`; laptop-only config (absolute paths,
+per-host fonts/sizes, opened-files helpers, ...) belongs in `~/.spacemacs.local`. Note that the
+overlay runs late, so it cannot change `dotspacemacs-*` startup knobs (theme, layers, server, ...) -
+keep those common and in the repo file. Real Emacs state (recent files, places, layouts, customize
+cache) lives under `~/.emacs.d/.cache` and is never affected by deploys.
 
 ## Current Customizations
 
@@ -187,10 +200,14 @@ connections:
 When making changes to `.spacemacs`:
 
 1. **Always read the file first** before editing (required by tooling)
-2. **Update both copies** (home directory and repository)
+2. **Edit only the repo copy** (`./.spacemacs`); machine-local tweaks go in
+   `~/.spacemacs.local`, never in `~/.spacemacs`
 3. **Check parentheses** carefully - Elisp is sensitive to unmatched parens
-4. **Test the changes** by reloading config (`SPC f e R`) or restarting Emacs
-5. **Commit and push** changes to sync across machines
+   (read all top-level forms or use `check-parens`)
+4. **Deploy** with `./deploy-spacemacs.sh`, then reload config (`SPC f e R`)
+   or restart Emacs to test
+5. **Commit and push** changes, then run `./deploy-spacemacs.sh` on the other
+   laptops
 
 ## Common Issues
 
@@ -215,16 +232,22 @@ When making changes to `.spacemacs`:
 
 ```
 myemacs/
-├── .spacemacs          # Synced copy of Spacemacs config
-├── setup.sh            # Emacs installation script
+├── .spacemacs          # Canonical Spacemacs config (single source of truth)
+├── deploy-spacemacs.sh # Smart deploy: backup + report + install (never touches ~/.spacemacs.local)
+├── setup.sh            # Emacs installation script (calls deploy-spacemacs.sh)
 ├── AGENT.md            # This file
 └── README.md           # (if needed)
 ```
 
+Per laptop: `~/.spacemacs` is a deployed copy of `./.spacemacs`;
+`~/.spacemacs.local` holds machine-local settings (created as a commented
+template by the first deploy).
+
 ## Setup on New Machine
 
 1. Clone this repository
-2. Copy `.spacemacs` to `~/.spacemacs`
+2. Run `./deploy-spacemacs.sh` (installs `./.spacemacs` to `~/.spacemacs` and
+   creates a `~/.spacemacs.local` template for machine-local settings)
 3. Install Spacemacs if not already installed
 4. Launch Emacs - it will install packages on first run
 5. Reload configuration with `SPC f e R`
@@ -363,8 +386,9 @@ form: `git config --get remote.origin.url`.
 
 ## Notes for AI Agents
 
-- When asked to modify the Spacemacs config, update BOTH files
-  (`~/.spacemacs` and `./.spacemacs`) to keep them in sync
+- When asked to modify the Spacemacs config, edit ONLY `./.spacemacs` (the
+  repo copy), then run `./deploy-spacemacs.sh` to update `~/.spacemacs`;
+  never edit `~/.spacemacs` or `~/.spacemacs.local` by hand
 - Always verify parentheses balance after editing (`check-parens` in
   `emacs-lisp-mode`, or read all top-level forms)
 - Test configuration changes before committing
