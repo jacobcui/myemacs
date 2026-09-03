@@ -1982,7 +1982,52 @@ the `with-eval-after-load' block below so they survive config reloads."
     (when my-minesweeper-square-font
       (setq my-minesweeper-font-remap
             (face-remap-add-relative 'default :family my-minesweeper-square-font)))
-    (setq-local line-spacing nil))
+    (setq-local line-spacing nil)
+    ;; Never wrap board rows: a 30-wide board is 60 display columns once each
+    ;; cell is padded, and with wrapping the grid collapses into one long line.
+    (setq-local truncate-lines t))
+
+  (defun my/minesweeper-fit-pad (&optional _reveal)
+    "Fit the board to its window so rows never wrap.
+
+Uses the desired cell padding (global `my-minesweeper-cell-pad', default 1 =
+square-ish cells with JetBrains Mono) and only reduces it when the window is
+too narrow to fit the full board at that padding.  Cells never grow beyond the
+desired value, so a wide window keeps square cells.  All measurements are in
+pixels at the buffer's current (zoomed) font, so the fit is exact no matter
+how the window is split or zoomed.  Runs before every `minesweeper-print-field'
+and on window resize."
+    (when (and (boundp '*minesweeper-board-width*)
+               *minesweeper-board-width*)
+      (let* ((win (get-buffer-window (current-buffer) t))
+             (want (if (boundp 'my-minesweeper-cell-pad)
+                       (or (default-value 'my-minesweeper-cell-pad) 1)
+                     1))
+             (pad want))
+        (when win
+          (let* ((base-char (max 1 (/ (float (window-pixel-width win))
+                                      (max 1 (window-width win)))))
+                 (zoom (expt 1.2 (or (bound-and-true-p text-scale-mode-amount) 0)))
+                 (char-px (* base-char zoom))
+                 (row-px (* *minesweeper-board-width* (1+ pad) char-px)))
+            (while (and (> pad 0)
+                        (> row-px (- (window-pixel-width win) 4)))
+              (setq pad (1- pad)
+                    row-px (* *minesweeper-board-width* (1+ pad) char-px)))
+            (setq-local my-minesweeper-cell-pad pad))))))
+
+  (defun my/minesweeper-on-window-resize (&rest _)
+    "Re-fit padding and reprint the board when its window changes size."
+    (when (and (get-buffer "minesweeper")
+               (get-buffer-window (get-buffer "minesweeper") t))
+      (with-current-buffer "minesweeper"
+        (when (and (derived-mode-p 'minesweeper-mode)
+                   (boundp '*minesweeper-board-width*)
+                   *minesweeper-board-width*)
+          (let ((old my-minesweeper-cell-pad))
+            (my/minesweeper-fit-pad)
+            (when (/= old my-minesweeper-cell-pad)
+              (minesweeper-print-field)))))))
 
   (with-eval-after-load 'minesweeper
     ;; This block is re-evaluated on every config reload (SPC f e R), so it
@@ -2004,6 +2049,9 @@ the `with-eval-after-load' block below so they survive config reloads."
     (advice-add 'minesweeper-reveal :around #'my/minesweeper-reveal)
     (advice-remove 'minesweeper-init #'my/minesweeper-init)
     (advice-add 'minesweeper-init :after #'my/minesweeper-init)
+    (advice-remove 'minesweeper-print-field #'my/minesweeper-fit-pad)
+    (advice-add 'minesweeper-print-field :before #'my/minesweeper-fit-pad)
+    (add-hook 'window-size-change-functions #'my/minesweeper-on-window-resize)
     (puthash ?? 'my-minesweeper-question-face *minesweeper-faces*)
     (add-hook 'minesweeper-mode-hook #'my/minesweeper-setup)
     ;; Key bindings live here -- not in the mode hook -- so they exist as
