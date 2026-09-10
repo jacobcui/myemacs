@@ -41,6 +41,9 @@ This function should only modify configuration layer settings."
      vue
      yaml
      emacs-lisp
+     ;; Claude Code IDE (local checkout ~/projects/claude-code-ide.el).
+     ;; Provides the user-reserved SPC o c prefix and its transient menu.
+     claude-code
      git
      helm
      lsp
@@ -595,6 +598,7 @@ If you are unsure, try setting them in `dotspacemacs/user-config' first."
   (add-to-list 'auto-mode-alist '("\\.jsx?\\'" . js-mode))
   (add-to-list 'auto-mode-alist '("\\.ya?ml\\'" . yaml-mode))
   (add-to-list 'auto-mode-alist '("\\.json\\'" . json-mode))
+  (require 'org)
   )
 
 (defun dotspacemacs/user-config ()
@@ -1206,6 +1210,16 @@ Otherwise falls back to the commit page, which links the PR."
   ;;              SPC g O = open the PR(s) for this commit.
   (spacemacs/set-leader-keys "g o" 'my/blamer-browse-commit)
   (spacemacs/set-leader-keys "g O" 'my/blamer-browse-pr)
+
+  ;; Same git actions exposed as a menu under the user-reserved SPC o prefix
+  ;; (`oc' is the Claude Code menu from the claude-code layer; `og' is free).
+  (spacemacs/declare-prefix "og" "git")
+  (spacemacs/set-leader-keys
+    "ogo" 'my/blamer-browse-commit      ;; open commit web page for this line
+    "ogO" 'my/blamer-browse-pr          ;; open the PR(s) for this commit
+    "ogs" 'magit-status                 ;; magit status
+    "ogc" 'magit-commit                 ;; commit (magit)
+    "ogl" 'magit-log-current)           ;; log for the current branch
 
   ;; Make the inline blame text itself clickable:
   ;;   left click  -> open commit page (links the PR)
@@ -2064,6 +2078,70 @@ and on window resize."
     (when (fboundp 'evil-define-key)
       (evil-define-key 'normal minesweeper-mode-map "k" 'my/minesweeper-previous-line)
       (evil-define-key 'normal minesweeper-mode-map "." 'my/minesweeper-toggle-question)))
+
+  ;; ---- Clickable Jira issue keys in org buffers (e.g. AIE-2513) ----
+  ;; Plain text like "AIE-2513" anywhere in an org file becomes a real link
+  ;; you can hover and click -- no need to type [[...]].  This uses Emacs's
+  ;; built-in bug-reference-mode (progmodes/bug-reference.el), which turns
+  ;; regexp matches into overlay "buttons": it shows the 'link' face, a
+  ;; highlight on hover, and a "mouse-1, C-c RET: visit this bug" tooltip.
+  ;;
+  ;; Add more project keys here (and save the setup screen SPC o j r) to make
+  ;; them clickable too, e.g. '("AIE" "ABC" "OPS").
+  (defcustom my-jira-link-project-keys '("AIE")
+    "Jira project keys whose KEY-123 references become clickable in org.
+The key is matched literally; the digits after the dash are appended to
+my-jira-url/browse/.  Edit via the setup screen (SPC o j r)."
+    :type '(repeat string)
+    :group 'my-jira
+    :set #'my/jira--custom-set)
+
+  (defun my/jira--bug-reference-regexp ()
+    "Return a bug-reference-bug-regexp for my-jira-link-project-keys.
+Subexpression 1 is the whole KEY-123 text (the clickable region, and what
+bug-reference-url-format receives); subexpression 2 is the number."
+    (concat "\\b\\("
+            (regexp-opt my-jira-link-project-keys)
+            "-\\([0-9]+\\)\\)\\b"))
+
+  (defun my/jira-bug-reference-url ()
+    "Return the Jira browse URL for the issue reference at point.
+Called by bug-reference-mode with match data set.  Uses the full match,
+e.g. the text AIE-2513, and reads my-jira-url live so it tracks changes
+made in the setup screen (SPC o j r)."
+    (concat (replace-regexp-in-string "/+\\'" "" my-jira-url)
+            "/browse/"
+            (match-string-no-properties 0)))
+
+  (defun my/jira-enable-link-mode ()
+    "Make Jira KEY-123 references hoverable/clickable in the current buffer.
+Intended for org-mode-hook.  Sets the bug-reference variables
+buffer-locally and enables bug-reference-mode; because both variables are
+set first, bug-reference's own VC/Gnus auto-setup is skipped."
+    (setq-local bug-reference-bug-regexp (my/jira--bug-reference-regexp))
+    ;; A function (rather than a "%s" string) so my-jira-url is re-read on
+    ;; every click, including after it is changed in the setup screen.
+    (setq-local bug-reference-url-format #'my/jira-bug-reference-url)
+    (require 'bug-reference)
+    ;; Show the hand pointer on hover (bug-reference only sets 'mouse-face).
+    (put 'bug-reference 'pointer 'hand)
+    (bug-reference-mode 1)
+    ;; Existing buffers are already fontified, and jit-lock only calls
+    ;; bug-reference-fontify for unfontified text -- so without this, turning
+    ;; the mode on in an already-open buffer shows nothing until you edit or
+    ;; scroll.  Flush so overlays are created on the next redisplay.
+    (font-lock-flush))
+
+  ;; Enable in every org buffer.  To also get links in source-code comments,
+  ;; add (add-hook 'prog-mode-hook #'my/jira-enable-link-mode) there.
+  (add-hook 'org-mode-hook #'my/jira-enable-link-mode)
+
+  ;; SPC f e R reloads this file but does not re-run org-mode-hook for buffers
+  ;; that are already open, so linkify those too on every reload.
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (derived-mode-p 'org-mode)
+        (my/jira-enable-link-mode))))
 
   ;; ===== Machine-local overrides =====================================
   ;; Laptop-specific settings (absolute paths, fonts, per-host tweaks,
