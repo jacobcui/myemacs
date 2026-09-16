@@ -58,6 +58,7 @@ cache) lives under `~/.emacs.d/.cache` and is never affected by deploys.
 - **Smart window reuse**: When opening files from Magit, reuse existing window if file is already open
 - **Otherwise**: Opens in a new window (doesn't replace Magit buffer)
 - **Keybinding**: `C-o` to explicitly open file in other window
+- **Section visibility menu** (`SPC o m`): `SPC o m 1`/`2`/`3`/`4` show every section up to that level in a Magit buffer (`magit-section-show-level-1..4-all`); `SPC o m s`/`c`/`l` open status/commit/log. In a Magit buffer the plain `1`..`4` keys (`magit-section-show-level-N`) only expand the *surrounding* sections; the `SPC o m` variants act on the whole buffer.
 
 ### Jira Configuration
 

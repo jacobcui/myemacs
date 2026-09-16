@@ -1221,6 +1221,22 @@ Otherwise falls back to the commit page, which links the PR."
     "ogc" 'magit-commit                 ;; commit (magit)
     "ogl" 'magit-log-current)           ;; log for the current branch
 
+  ;; Magit menu under the same user-reserved SPC o prefix.
+  ;; In any Magit buffer (magit-status, magit-log, magit-diff, ...):
+  ;;   SPC o m 1/2/3/4 -> show every section up to level 1/2/3/4 ("-all").
+  ;;   SPC o m 3       -> `magit-section-show-level-3-all'.
+  ;; The plain `1'..`4' keys in a Magit buffer only expand the *surrounding*
+  ;; sections; these "-all" commands act on the whole buffer.
+  (spacemacs/declare-prefix "om" "magit")
+  (spacemacs/set-leader-keys
+    "om1" 'magit-section-show-level-1-all
+    "om2" 'magit-section-show-level-2-all
+    "om3" 'magit-section-show-level-3-all
+    "om4" 'magit-section-show-level-4-all
+    "oms" 'magit-status                 ;; magit status
+    "omc" 'magit-commit                 ;; commit (magit)
+    "oml" 'magit-log-current)           ;; log for the current branch
+
   ;; Make the inline blame text itself clickable:
   ;;   left click  -> open commit page (links the PR)
   ;;   right click -> copy the commit hash
