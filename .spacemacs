@@ -32,7 +32,10 @@ This function should only modify configuration layer settings."
 
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
-   '(sql
+   '(windows-scripts
+     nginx
+     toml
+     sql
      (python :variables
              python-backend 'lsp
              ;; Must match what `lsp-disabled-clients' below blocks: with
