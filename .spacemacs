@@ -35,6 +35,13 @@ This function should only modify configuration layer settings."
    '(sql
      (python :variables
              python-backend 'lsp
+             ;; Must match what `lsp-disabled-clients' below blocks: with
+             ;; `pylsp' selected here AND disabled there, Python buffers got
+             ;; no LSP client at all, so the whole SPC m g * family (including
+             ;; SPC m g r = xref-find-references) was undefined.  Selecting
+             ;; `pyright' also makes the python layer install `lsp-pyright'
+             ;; (see its `:toggle' on this variable).
+             python-lsp-server 'pyright
              python-formatter 'ruff)
      typescript
      javascript
@@ -588,8 +595,14 @@ This function is called immediately after `dotspacemacs/init', before layer
 configuration.
 It is mostly for variables that should be set before packages are loaded.
 If you are unsure, try setting them in `dotspacemacs/user-config' first."
-  ;; Suppress cl/lib deprecation warnings from older packages
-  (setq byte-compile-warnings '(not cl-functions))
+  ;; Some installed packages still load Emacs's obsolete pre-cl-lib libraries
+  ;; (origami-parsers -> cl.el, js-doc -> iswitchb.el), and loading those
+  ;; files prints "Package <name> is deprecated" at startup.  `cl-functions'
+  ;; silences the byte-compiler's cl warnings; `obsolete' silences the
+  ;; load-time notices (`do-after-load-evaluation' honours this setting, so
+  ;; `bytecomp' must be loaded before those packages are).
+  (require 'bytecomp)
+  (setq byte-compile-warnings '(not cl-functions obsolete))
 
   ;; Ensure file extensions map to correct major modes (must run before layers!)
   (add-to-list 'auto-mode-alist '("\\.py\\'" . python-mode))
@@ -747,33 +760,38 @@ its advice functions."
         lsp-print-performance nil
         lsp-lens-enable nil)  ;; Disable code lens for better performance
 
-  ;; Python: use only pyright, aggressively block other servers
+  ;; Python: use only pyright, aggressively block other servers.
+  ;; `lsp-disabled-clients' is the officially supported mechanism, and it is
+  ;; the ONLY one needed here -- see the three NOTEs below for lsp-mode
+  ;; internals that used to be advised here and were removed on purpose.
   (with-eval-after-load 'lsp-mode
     (setq lsp-warn-no-matched-clients nil
           lsp-disabled-clients '(semgrep-ls ruff-lsp ruff ty-ls pyls pylsp mspyls)
-          lsp-log-max nil)  ;; Disable logging to reduce spam
+          lsp-log-max nil))  ;; Disable logging to reduce spam
 
-    ;; NOTE: The old `lsp--warn-no-such-client' advice was removed: that
-    ;; function does not exist in current lsp-mode, so the advice was dead
-    ;; code. The "servers support current file..." warning is already
-    ;; silenced by `lsp-warn-no-matched-clients' set to nil above.
+  ;; NOTE: The old `lsp--warn-no-such-client' advice was removed: that function
+  ;; does not exist in current lsp-mode, so the advice was dead code.  The
+  ;; "servers support current file..." warning is already silenced by
+  ;; `lsp-warn-no-matched-clients' set to nil above.
 
-    ;; NOTE: Do NOT advise `lsp--filter-clients'. In lsp-mode it is a plain
-    ;; helper `(lsp--filter-clients PRED)' that returns clients matching a
-    ;; predicate -- NOT an advisable "return the client list" hook. Advising
-    ;; it :around (and, in the original code, naming the advice the same as the
-    ;; function) clobbered the real definition and caused infinite recursion
-    ;; ("Lisp nesting exceeds max-lisp-eval-depth" on buffer revert).
-    ;; Disabling unwanted servers is already handled correctly above by
-    ;; `lsp-disabled-clients', which is the officially supported mechanism.
+  ;; NOTE: Do NOT advise `lsp--filter-clients'.  In lsp-mode it is a plain
+  ;; helper `(lsp--filter-clients PRED)' that returns clients matching a
+  ;; predicate -- NOT an advisable "return the client list" hook.  Advising it
+  ;; :around (and, in the original code, naming the advice the same as the
+  ;; function) clobbered the real definition and caused infinite recursion
+  ;; ("Lisp nesting exceeds max-lisp-eval-depth" on buffer revert).
 
-    ;; Also prevent LSP from checking if these executables exist
-    (defun my-lsp-resolve-final-command (orig-fun command &rest args)
-      "Skip executable check for unwanted servers."
-      (if (member (car command) '("semgrep" "ruff" "ty" "pyls" "pylsp"))
-          nil  ;; Return nil to skip this server
-        (apply orig-fun command args)))
-    (advice-add 'lsp-resolve-final-command :around #'my-lsp-resolve-final-command))
+  ;; NOTE: Do NOT advise `lsp-resolve-final-command' either.  The advice that
+  ;; used to live here did `(car command)' unconditionally, but that function
+  ;; is also called with a *function* as COMMAND -- most clients (ts-ls,
+  ;; pyright, ...) pass a thunk so the command is resolved lazily, and
+  ;; `(car <closure>)' signalled "wrong-type-argument listp".  Because
+  ;; `lsp--server-binary-present?' swallows errors and reports them as
+  ;; "server not installed", those clients were dropped from
+  ;; `lsp--filter-clients' entirely: no LSP server ever started for
+  ;; TS/JS/Vue/Python, even after `lsp-enabled-clients' was fixed.  Unwanted
+  ;; servers are blocked by `lsp-disabled-clients' above; no advice on
+  ;; lsp-mode internals is needed.
 
   ;; Fix doom-modeline error with evil states
   (with-eval-after-load 'doom-modeline
@@ -790,10 +808,37 @@ its advice functions."
   (setq lsp-headerline-breadcrumb-icons-enable t
         lsp-headerline-breadcrumb-segments '(project file symbols))
 
-  ;; Add delay before LSP requests for Vue files
+  ;; TypeScript/JavaScript: use each project's own tsserver.
+  ;;
+  ;; The global `typescript' on this machine is v7.x, and TS7 no longer ships
+  ;; a `tsserver' binary (it replaced it with a native server).  lsp-mode's
+  ;; ts-ls client resolves the dependency as `(:system "tsserver")', so
+  ;; starting LSP in a .ts buffer aborted with:
+  ;;   "The package typescript is not installed.  Unable to find tsserver"
+  ;; With this option set, lsp-mode runs `require.resolve("typescript")' inside
+  ;; the project and hands that lib directory to typescript-language-server
+  ;; (here: ace-frontend's pnpm typescript@5.3.3), which is also what you want
+  ;; so tsconfig.json plugins are honoured.  Projects without their own
+  ;; typescript still fall back to the global one.
+  (with-eval-after-load 'lsp-javascript
+    (setq lsp-clients-typescript-prefer-use-project-ts-server t))
+
+  ;; Delay before LSP requests (helps on large Vue/TS projects).
+  ;;
+  ;; NOTE: do NOT `add-to-list' `lsp-enabled-clients' here.  That variable is
+  ;; nil by default, and nil means "every client is allowed" -- lsp-mode
+  ;; implements it as `(or (null lsp-enabled-clients)
+  ;;                        (member (lsp--client-server-id client)
+  ;;                                lsp-enabled-clients))'.
+  ;; Pushing a single client therefore turned it into an allow-list containing
+  ;; exactly that one client, so lsp-mode rejected every other server in every
+  ;; buffer ("LSP :: Client ts-ls is not in lsp-enabled-clients") and no LSP
+  ;; server ever started -- which is why SPC m g r / SPC m G r were undefined
+  ;; everywhere while SPC m g g still worked (that one is bound per major mode
+  ;; by core-jump, not by lsp-mode).  Unwanted servers belong in
+  ;; `lsp-disabled-clients' (see above); Volar needs no allow-listing.
   (with-eval-after-load 'lsp-mode
-    (setq lsp-idle-delay 0.5)  ;; Wait 500ms before sending requests
-    (add-to-list 'lsp-enabled-clients 'volar))
+    (setq lsp-idle-delay 0.5))  ;; Wait 500ms before sending requests
 
   ;; vterm configuration - allow terminal keybindings to work
   (with-eval-after-load 'vterm
@@ -817,16 +862,114 @@ its advice functions."
         lsp-pylsp-python-path "/Users/Jacob.Cui1/projects/myemacs/.venv/bin/python"
         lsp-pyright-python-executable "/Users/Jacob.Cui1/projects/myemacs/.venv/bin/python")
 
-  ;; Markdown configuration - use pandoc for better code block rendering
+  ;; Markdown configuration - use pandoc for better code block rendering.
+  ;;
+  ;; Mermaid support for `markdown-preview' (SPC m p): markdown-command is a
+  ;; pandoc wrapper that adds mermaid only when the document needs it.
+  ;;   * mermaid.lua rewrites ```mermaid fences into <div class="mermaid">.
+  ;;     Without it pandoc emits <pre class="mermaid"><code>...</code></pre>,
+  ;;     and because mermaid's auto-run reads element.innerHTML it receives the
+  ;;     literal "<code>" prefix as diagram text and draws its "Syntax error"
+  ;;     graphic instead of the diagram.
+  ;;   * mermaid-header.html inlines mermaid.js plus mermaid.initialize(...).
+  ;;     Inlining (rather than <script src>) is required because
+  ;;     markdown-preview opens the HTML from a file:// URL and browsers refuse
+  ;;     file:// subresources from a file:// page.
+  ;; The wrapper adds both only when a ```mermaid fence is present, so other
+  ;; Markdown previews stay small (~8 KB) instead of ~3.5 MB.
+  ;;
+  ;; The assets themselves live in THIS repo (./mermaid/) and are installed to
+  ;; ~/.emacs.d/mermaid/ per laptop by ./deploy-mermaid.sh (setup.sh calls it),
+  ;; so a fresh clone previews diagrams with no npm/node install.  The path is
+  ;; built at load time - never hard-code /Users/<name>/ here.
+  ;;
+  ;; Regenerate the header after upgrading mermaid-cli:
+  ;;   ./mermaid/build-mermaid-header.sh && ./deploy-mermaid.sh
   (with-eval-after-load 'markdown-mode
-    (setq markdown-command "pandoc --standalone --from=markdown --to=html --highlight-style=pygments"))
+    (let ((preview-script (expand-file-name "~/.emacs.d/mermaid/markdown-preview.sh")))
+      (if (file-executable-p preview-script)
+          (setq markdown-command preview-script)
+        (display-warning 'markdown-preview
+                         (format "Markdown preview wrapper missing: %s (run ./deploy-mermaid.sh)"
+                                 preview-script)
+                         :warning))))
+
+  ;; Per-buffer preview width.  The default (44em) lives in
+  ;; ~/.emacs.d/mermaid/preview-base.html; `C-c C-c W' (SPC m W) picks another
+  ;; width for the current buffer by rewriting the buffer-local
+  ;; `markdown-command' to pass `--width=...' to the wrapper, so plain
+  ;; `C-c C-c p' / `SPC m p' from then on renders that buffer at that width.
+  ;; markdown-mode splits `markdown-command' on whitespace and runs it WITHOUT
+  ;; a shell, so the width has to be a single `--width=W' token (no quoting).
+  (with-eval-after-load 'markdown-mode
+    (defvar-local my/markdown-preview-width nil
+      "Column width used by `markdown-preview' in this buffer, e.g. \"52em\".
+nil means the default compiled into preview-base.html (44em).")
+
+    (defconst my/markdown-preview-width-presets
+      '(("40em - narrow, ~80 characters per line" . "40em")
+        ("44em - default, comfortable with tables and code" . "44em")
+        ("52em - wide" . "52em")
+        ("60em - wider" . "60em")
+        ("80em - very wide" . "80em")
+        ("none - fill the window" . "none"))
+      "Widths offered by `my/markdown-preview-choose-width'.")
+
+    (defun my/markdown-preview-command (&optional width)
+      "Return the `markdown-command' value for WIDTH (nil = CSS default)."
+      (let ((script (expand-file-name "~/.emacs.d/mermaid/markdown-preview.sh")))
+        (if width
+            (format "%s --width=%s" script width)
+          script)))
+
+    (defun my/markdown-preview--set-width (width)
+      "Use WIDTH for this buffer's previews, then preview once."
+      (setq my/markdown-preview-width width)
+      (if width
+          (setq-local markdown-command (my/markdown-preview-command width))
+        (kill-local-variable 'markdown-command))
+      (markdown-preview))
+
+    (defun my/markdown-preview-choose-width ()
+      "Choose the text-column width for `markdown-preview' in this buffer."
+      (interactive)
+      (let* ((current (or my/markdown-preview-width "44em (default)"))
+             (choice (completing-read
+                      (format "Preview width [%s]: " current)
+                      (append (mapcar #'car my/markdown-preview-width-presets)
+                              '("custom..." "default (44em, from preview-base.html)"))
+                      nil t)))
+        (cond
+         ((string-prefix-p "custom" choice)
+          (let ((w (read-string "Width (52em, 700px, none): " nil nil
+                                (or my/markdown-preview-width "44em"))))
+            (unless (string-match-p
+                     "\\`\\(none\\|[0-9]+\\(\\.[0-9]+\\)?\\(em\\|rem\\|px\\|ch\\|ex\\|vw\\|vh\\|%\\)?\\)\\'"
+                     w)
+              (user-error "Invalid width %S - use `none' or e.g. 52em / 700px" w))
+            (my/markdown-preview--set-width w)))
+         ((string-prefix-p "default" choice)
+          (my/markdown-preview--set-width nil))
+         (t (my/markdown-preview--set-width
+             (cdr (assoc choice my/markdown-preview-width-presets)))))))
+
+    ;; `w' is taken upstream (`markdown-kill-ring-save'), so the capital `W'
+    ;; stays free on both the C-c C-c prefix and the SPC m leader.
+    (define-key markdown-mode-command-map (kbd "W")
+                #'my/markdown-preview-choose-width)
+    (spacemacs/set-leader-keys-for-major-mode 'markdown-mode "W"
+                                              #'my/markdown-preview-choose-width))
 
   ;; Mermaid diagram rendering. Uses the `mmdc' CLI (mermaid-cli) installed via
   ;; `npm install -g @mermaid-js/mermaid-cli'. exec-path-from-shell (above) puts
   ;; the nvm bin dir on PATH so Emacs can find mmdc.
   (with-eval-after-load 'mermaid-mode
-    ;; Absolute path avoids depending on PATH resolution inside Emacs.
-    (setq mermaid-mmdc-location "/Users/Jacob.Cui1/.nvm/versions/node/v24.13.1/bin/mmdc")
+    ;; mmdc sits under a version-pinned nvm path that differs per laptop, so
+    ;; resolve it from PATH (exec-path-from-shell has already imported the nvm
+    ;; bin dir) and keep the old absolute path only as a fallback.
+    (setq mermaid-mmdc-location
+          (or (executable-find "mmdc")
+              (expand-file-name "~/.nvm/versions/node/v24.13.1/bin/mmdc")))
     ;; Render output as SVG (crisper than the default PNG).
     (setq mermaid-output-format ".svg"))
 
@@ -938,7 +1081,33 @@ its advice functions."
     ;; text and never executes it (you'd just see "Process mark set").
     ;; `t' uses the product's terminator (for `ms' this is GO); it is not
     ;; added again if your text already ends with GO.
-    (setq sql-send-terminator t))
+    (setq sql-send-terminator t)
+
+    ;; Keep one result row on one line.
+    ;;
+    ;; Two separate things fold the output of a wide SELECT.  First sqlcmd
+    ;; itself: sql.el's default `sql-ms-options' is ("-w" "300" "-n"), so
+    ;; sqlcmd hard-wraps every row at 300 characters before Emacs ever sees
+    ;; it -- those are real newlines in the buffer, not continuation lines.
+    ;; Second, sqlcmd pads every column out to the column's *declared* width,
+    ;; so a single nvarchar(4000) title makes every row thousands of
+    ;; characters wide even when the values are short.
+    ;;
+    ;;   -w 65535  sqlcmd's maximum line size, i.e. no hard wrapping
+    ;;   -y 40     display width for variable-length types (nvarchar(max),
+    ;;             varchar(max), text, xml)
+    ;;   -Y 40     display width for fixed-length types (char, nchar,
+    ;;             varchar(n), nvarchar(n)) -- this is what kills the padding
+    ;;
+    ;; Values are truncated for display only; raise 40 if you need to see
+    ;; more of a column.  Takes effect on the next `sql-connect'.
+    (setq sql-ms-options '("-w" "65535" "-y" "40" "-Y" "40" "-n")))
+
+  ;; ...and don't let Emacs soft-wrap the rows either.  Scroll horizontally
+  ;; instead: `zl'/`zh' in evil normal state, or C-x < / C-x >.
+  (add-hook 'sql-interactive-mode-hook
+            (lambda ()
+              (setq-local truncate-lines t)))
 
   ;; LSP for SQL - enable sqls language server
   (with-eval-after-load 'lsp-mode
@@ -993,6 +1162,9 @@ its advice functions."
   ;; Global so it works in every evil state and non-evil buffers alike.
   (global-set-key (kbd "M-<up>")   #'my-scroll-fast-down) ;; show earlier lines
   (global-set-key (kbd "M-<down>") #'my-scroll-fast-up)   ;; show later lines
+  ;; Cmd-p / Cmd-n are aliases for Cmd-Up / Cmd-Down: same few-line page scroll.
+  (global-set-key (kbd "M-p")      #'my-scroll-fast-down) ;; same as Cmd-Up
+  (global-set-key (kbd "M-n")      #'my-scroll-fast-up)   ;; same as Cmd-Down
 
   ;; Also bind in evil normal/visual/motion so nothing shadows them there.
   (with-eval-after-load 'evil
@@ -1000,7 +1172,31 @@ its advice functions."
                        evil-visual-state-map
                        evil-motion-state-map))
       (define-key map (kbd "M-<up>")   #'my-scroll-fast-down)
-      (define-key map (kbd "M-<down>") #'my-scroll-fast-up)))
+      (define-key map (kbd "M-<down>") #'my-scroll-fast-up)
+      (define-key map (kbd "M-p")      #'my-scroll-fast-down)
+      (define-key map (kbd "M-n")      #'my-scroll-fast-up)))
+
+  ;; Cmd-p / Cmd-n vs. evil-mc (multiple cursors).
+  ;; evil-mc is auto-enabled in prog/text modes and binds Cmd-n/Cmd-p in its
+  ;; OWN normal/visual *auxiliary* keymaps.  Evil consults auxiliary keymaps
+  ;; BEFORE `evil-normal-state-map' and before the global map, so in a file
+  ;; buffer Cmd-n quietly made a new multi-cursor instead of scrolling.  That
+  ;; is exactly why these keys appeared to work only in the treemacs buffer:
+  ;; treemacs is not in evil normal state, so evil-mc's binding never applied.
+  ;; Re-assert the scroll bindings inside evil-mc's keymap so they win there.
+  (with-eval-after-load 'evil-mc
+    (when (boundp 'evil-mc-key-map)
+      (evil-define-key* '(normal visual) evil-mc-key-map
+        (kbd "M-p") #'my-scroll-fast-down
+        (kbd "M-n") #'my-scroll-fast-up)
+      ;; Don't silently lose evil-mc: `evil-mc-make-and-goto-next-cursor' and
+      ;; `...-prev-cursor' are bound ONLY on Cmd-n/Cmd-p (Spacemacs' `g r n' /
+      ;; `g r p' are the different skip-and-goto commands), so park them on
+      ;; Cmd-Shift-n / Cmd-Shift-p.  Delete this block if you don't want them.
+      (evil-define-key* '(normal visual) evil-mc-key-map
+        (kbd "M-N") #'evil-mc-make-and-goto-next-cursor
+        (kbd "M-P") #'evil-mc-make-and-goto-prev-cursor)
+      (evil-normalize-keymaps)))
 
   ;; DSH Emacs plugin (DeepSeek Harness client) — see ~/projects/dh-plugin-emacs/README.md
   ;; Guarded so the config still loads on machines without the plugin checkout.
@@ -1273,11 +1469,127 @@ Otherwise falls back to the commit page, which links the PR."
   (global-set-key (kbd "M-i") 'consult-imenu)     ;; jump to method/function in file
   (global-set-key (kbd "M-I") 'consult-imenu-multi) ;; across open buffers
 
+  ;; --- project content search (SPC /) : also search hidden directories ---
+  ;;
+  ;; SPC / runs `spacemacs/helm-project-smart-do-search', which picks the first
+  ;; installed tool from `dotspacemacs-search-tools' (rg here) and ends up in
+  ;; `spacemacs/helm-files-do-rg'.  That function let-binds
+  ;; `helm-ag-base-command' to
+  ;;   "rg --smart-case --no-heading --color=never --line-number"
+  ;; and calls `helm-do-ag'.
+  ;;
+  ;; ripgrep skips hidden files and directories unless told otherwise, so
+  ;; dot-directories such as `.claude/' and `.mochiko/' were never searched.
+  ;; Appending "--hidden" fixes that; "--glob=!.git" keeps ripgrep out of the
+  ;; `.git' object store, which "--hidden" would otherwise descend into.
+  ;;
+  ;; This is advice rather than a global `helm-ag-command-option' because that
+  ;; variable is shared with the `ag'-backed commands (SPC s a *), and ag does
+  ;; not understand ripgrep's `--glob' flag.  The prefix check confines the
+  ;; extra options to ripgrep, so those ag commands stay byte-for-byte as they
+  ;; were.  Covers SPC /, SPC s p, SPC s f, SPC s d and the SPC s r * family.
+  ;;
+  ;; No `with-eval-after-load' wrapper on purpose: `advice-add' creates forward
+  ;; advice, so this works whether helm-ag is already loaded (SPC f e R on a
+  ;; live session) or loads later (fresh startup).  Re-adding the same named
+  ;; advice is a no-op, so repeated reloads stay clean.
+  (defun my/helm-ag-rg-include-hidden (orig this-file)
+    "Let ripgrep-backed helm searches see hidden files, but never `.git'."
+    (if (and (boundp 'helm-ag-base-command)
+             (stringp helm-ag-base-command)
+             (string-prefix-p "rg" helm-ag-base-command))
+        (let ((helm-ag-command-option
+               (concat (or helm-ag-command-option "")
+                       " --hidden --glob=!.git")))
+          (funcall orig this-file))
+      (funcall orig this-file)))
+  (advice-add 'helm-ag--construct-command
+              :around #'my/helm-ag-rg-include-hidden)
+
+  ;; --- SPC * : fix helm/spacemacs `thing-at-point' wrapper arity ---
+  ;;
+  ;; `spacemacs//helm-do-ag-region-or-symbol' (in
+  ;; layers/+completion/helm/funcs.el) temporarily replaces `thing-at-point'
+  ;; with a ONE-argument lambda so the search default prefers the active
+  ;; region.  Current helm-core calls `(thing-at-point THING NO-PROPERTIES)'
+  ;; with two arguments, so SPC * aborts with:
+  ;;
+  ;;   helm--thing-at-point: Wrong number of arguments:
+  ;;   #[(thing) ((let ((res ... (this-fn thing)))) ...)], 2
+  ;;
+  ;; Upstream Spacemacs (checked on develop) still has the one-argument
+  ;; wrapper.  Redefine the helper with the extra arguments forwarded to the
+  ;; real `thing-at-point'.  user-config runs after every enabled layer's
+  ;; funcs.el, so this override wins on each startup and on SPC f e R; drop
+  ;; the block once Spacemacs forwards the arguments itself.
+  (defun spacemacs//helm-do-ag-region-or-symbol (func &optional dir)
+    "Search with `ag' with a default input."
+    (require 'helm-ag)
+    (let ((orig-thing-at-point (symbol-function 'thing-at-point)))
+      (cl-letf (((symbol-value 'helm-ag-insert-at-point) 'symbol)
+                ;; make thing-at-point choosing the active region first
+                ((symbol-function 'thing-at-point)
+                 (lambda (thing &rest args)
+                   (let ((res (if (region-active-p)
+                                  (buffer-substring-no-properties
+                                   (region-beginning) (region-end))
+                                (apply orig-thing-at-point thing args))))
+                     (when res (rxt-quote-pcre res))))))
+        (funcall func dir))))
+
   ;; --- dumb-jump: go-to-definition fallback (no LSP required) ---
+  ;;
+  ;; Why this block is more than a plain `add-hook':
+  ;;
+  ;; `SPC m g g' runs `spacemacs/jump-to-definition', which walks
+  ;; `spacemacs//get-jump-handlers'.  With no LSP server attached, the only
+  ;; handler is `evil-goto-definition' -> `evil-goto-definition-xref' ->
+  ;; `xref-find-definitions', i.e. whichever backend `xref-find-backend'
+  ;; picks from `xref-backend-functions' (first match wins).
+  ;;
+  ;; xref.el itself appends `etags--xref-backend' to that hook, and that
+  ;; backend unconditionally returns `etags' -- it claims every buffer even
+  ;; when no TAGS file exists.  Whenever it sits ahead of dumb-jump, xref
+  ;; dispatches to etags, which then prompts "Visit tags table (default
+  ;; TAGS):".  That prompt is the bug; we never want a TAGS file.
+  ;;
+  ;; The old `(add-hook 'xref-backend-functions #'dumb-jump-xref-activate)'
+  ;; here was a silent no-op: the spacemacs-misc layer already added the very
+  ;; same function at depth 90, and `add-hook' only reorders an entry that is
+  ;; not already present.  So dumb-jump stayed pinned *after* etags and never
+  ;; ran.  Depth -100 below is what actually moves it to the front.
   (with-eval-after-load 'dumb-jump
     (setq dumb-jump-selector 'completing-read
           dumb-jump-force-searcher 'rg))
-  (add-hook 'xref-backend-functions #'dumb-jump-xref-activate)
+
+  ;; 1. Put dumb-jump at the front of the global hook.  `remove-hook' first so
+  ;;    this re-seats the entry the spacemacs-misc layer already added (see
+  ;;    above); depth -100 then keeps it ahead of etags.  lsp-mode adds
+  ;;    `lsp--xref-backend' buffer-locally, and buffer-local hook entries run
+  ;;    before global ones, so LSP still wins wherever a server is attached.
+  (remove-hook 'xref-backend-functions #'dumb-jump-xref-activate)
+  (add-hook 'xref-backend-functions #'dumb-jump-xref-activate -100)
+
+  ;; 2. Belt and braces: make etags claim a buffer only when a tags table is
+  ;;    actually loaded.  dumb-jump declines when it cannot find a project
+  ;;    root, and without this the request would fall through to etags and
+  ;;    resurrect the TAGS prompt.  Guarded so it stays correct if xref/etags
+  ;;    load later.
+  (defun my-etags-xref-backend-only-with-tags ()
+    "Return the `etags' xref backend only when a tags table is loaded.
+Stock `etags--xref-backend' claims every buffer, which makes xref prompt
+\"Visit tags table\" even though this config never uses TAGS."
+    (when (or tags-file-name tags-table-list)
+      'etags))
+
+  (defun my-xref-disable-unconditional-etags ()
+    "Replace the always-on etags xref backend with a tags-file-aware one."
+    (remove-hook 'xref-backend-functions #'etags--xref-backend)
+    (remove-hook 'xref-backend-functions #'my-etags-xref-backend-only-with-tags)
+    (add-hook 'xref-backend-functions #'my-etags-xref-backend-only-with-tags t))
+  (with-eval-after-load 'xref (my-xref-disable-unconditional-etags))
+  (with-eval-after-load 'etags (my-xref-disable-unconditional-etags))
+  (my-xref-disable-unconditional-etags)
 
   ;; ------------------------------------------------------------------
   ;; Jira integration

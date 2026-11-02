@@ -17,7 +17,8 @@ fi
 
 install_pkgs() {
     if [ "$IS_MACOS" -eq 1 ]; then
-        brew install "$@" 2>/dev/null || true
+        HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 \
+            brew install --yes "$@" 2>/dev/null || true
     else
         sudo apt-get update -qq
         sudo apt-get install -y "$@"
@@ -56,8 +57,8 @@ else
 fi
 
 # ── spacemacs config ─────────────────────────────────────────────
-SPACEMACS="$HOME/.spacemacs"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SPACEMACS="$HOME/.spacemacs"
 REPO_SPACEMACS="$SCRIPT_DIR/.spacemacs"
 REPO_EMACS="$SCRIPT_DIR/.emacs"
 
@@ -92,6 +93,18 @@ if [ -f "$REPO_EMACS" ]; then
     echo "==> Installing .emacs from repo..."
     cp "$REPO_EMACS" "$HOME/.emacs"
     echo "    [done] copied to $HOME/.emacs"
+fi
+
+# ── markdown preview assets ──────────────────────────────────────
+# pandoc wrapper + page CSS + inlined mermaid.js, used by `C-c C-c p' in a
+# Markdown buffer.  .spacemacs points `markdown-command' at these, which are
+# installed to ~/.emacs.d/mermaid/ instead of being pasted into .spacemacs
+# (the mermaid header alone is ~3.5 MB).  Non-fatal: a failure only means the
+# preview keeps whatever assets are already installed.
+if [ -x "$SCRIPT_DIR/deploy-mermaid.sh" ]; then
+    echo "==> Deploying Markdown preview assets..."
+    "$SCRIPT_DIR/deploy-mermaid.sh" \
+        || echo "    [warn] deploy-mermaid.sh failed - Markdown preview keeps its existing assets"
 fi
 
 # replace a spacemacs var value if not already set to target

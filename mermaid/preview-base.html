@@ -1,0 +1,70 @@
+<!-- preview-base.html - page-level styling for markdown-preview (SPC m p / C-c C-c p).
+     Included by markdown-preview.sh for EVERY document, mermaid or not.
+
+     pandoc's own template hard-codes the text column:
+
+         body { max-width: 36em; padding-left: 50px; padding-right: 50px; }
+
+     and never sets a font size, so the page renders at the browser default
+     16px.  This include is emitted after pandoc's own <style> block, so the
+     rules below win.
+
+     THE TWO KNOBS (both are plain CSS variables, edit in place):
+
+       --preview-measure    width of the text column, in em
+       root font-size      body text size; 106.25% of 16px = 17px
+
+     Widths at the 17px size set below (em is resolved against that size):
+         36em  ~612px   pandoc default - fits diagrams badly, long words wrap
+         40em  ~680px   ~80 characters per line, close to book measure
+         44em  ~748px   the value here - comfortable with tables and code
+         60em  ~1020px  wide; lines get hard to track back to the next row
+         1400px         previous setting - a 155-character line at 16px, reads
+                        as small print no matter how big the font is
+
+     Note that the 50px padding left/right sits *outside* max-width, so the
+     painted page is --preview-measure + 100px and is centred in the window.
+
+     These are the DEFAULTS for every preview.  To override the width without
+     touching this file, pass `--width` to markdown-preview.sh (or set
+     MARKDOWN_PREVIEW_WIDTH), or use `C-c C-c W' in Emacs: the wrapper then
+     emits a second <style> block after this one, which wins by order.
+
+     Diagrams are the one element that wants more room than a prose column:
+     mermaid scales its SVG to fit its container, so a flowchart squeezed into
+     748px gets shrunken labels.  The rule at the bottom lets a diagram break
+     out of the text column (centred, up to 1400px) while the prose keeps the
+     narrow measure. -->
+<style>
+  :root {
+    /* Text column width. Bump this to 60em for a wider page. */
+    --preview-measure: 44em;
+
+    /* Diagram breakout width; the text column above is unaffected. */
+    --preview-diagram-width: 1400px;
+  }
+
+  /* 106.25% of the 16px root = 17px body text. Using the root (rather than
+     body) keeps pandoc's own `@media (max-width: 600px) { body { font-size:
+     0.9em } }` rule working, since that em still resolves against this. */
+  html {
+    font-size: 106.25%;
+  }
+
+  body {
+    max-width: var(--preview-measure);
+    line-height: 1.55;
+  }
+
+  /* Each diagram gets room above and below (the SVG is a block element with no
+     vertical margin of its own), and is allowed to be wider than the text
+     column. `margin-inline: 50% - width/2` is the standard break-out centring
+     trick: it keeps the diagram centred on the column, not on the window.
+     :not(:fullscreen) leaves mermaid-zoom.css free to size the diagram to the
+     whole viewport in fullscreen mode. */
+  .mermaid.mz-ready:not(:fullscreen) {
+    width: min(var(--preview-diagram-width), calc(100vw - 6rem));
+    margin-inline: calc(50% - min(var(--preview-diagram-width), calc(100vw - 6rem)) / 2);
+    margin-block: 1.5rem;
+  }
+</style>

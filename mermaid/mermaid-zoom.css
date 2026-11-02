@@ -1,0 +1,107 @@
+/* mermaid-zoom.css - styles for the per-diagram zoom/pan toolbar.
+   Inlined into mermaid-header.html by build-mermaid-header.sh. */
+
+.mermaid.mz-ready {
+  position: relative;
+}
+
+.mermaid.mz-ready > svg {
+  display: block;
+  margin-inline: auto;
+}
+
+/* Only offer grab-panning once zoomed in, so a stray drag at 100% cannot
+   shove the diagram out of view. */
+.mermaid.mz-pannable {
+  cursor: grab;
+}
+
+.mermaid.mz-panning {
+  cursor: grabbing;
+}
+
+.mermaid.mz-panning * {
+  user-select: none;
+}
+
+.mz-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.13);
+  font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #24292f;
+  user-select: none;
+}
+
+.mz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mz-btn:hover {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.mz-btn:active {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.mz-btn:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+}
+
+.mz-btn svg {
+  display: block;
+}
+
+.mz-pct {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+/* Fullscreen: let the diagram use the whole viewport. mermaid sets an inline
+   max-width on the <svg>, so it has to be overridden with !important. */
+.mermaid.mz-ready:fullscreen {
+  display: block;
+  padding: 0;
+  background: #fff;
+}
+
+.mermaid.mz-ready:fullscreen > svg {
+  width: 100%;
+  height: 100%;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.mermaid.mz-ready:fullscreen .mz-toolbar {
+  top: 14px;
+  right: 14px;
+}

@@ -187,6 +187,29 @@ connections:
 - **Optional square font**: Set `my-minesweeper-square-font` (e.g. `"Menlo"` or `"SF Mono"`) for even closer-to-square cells.
 - All setup lives in the "Minesweeper" block at the end of `dotspacemacs/user-config` in `.spacemacs`.
 
+### Markdown Preview (pandoc + mermaid)
+
+- `markdown-command` is the wrapper in `./mermaid/`, installed per laptop to
+  `~/.emacs.d/mermaid/` by `./deploy-mermaid.sh` (`./setup.sh` runs it).
+  Never hard-code `/Users/<name>/...` for it in `.spacemacs` — it is built with
+  `expand-file-name` from `~/`.
+- `C-c C-c p` / `SPC m p` (`markdown-preview`) writes an HTML page and opens it
+  in the browser. Page styling (17px text, ~748px column) lives in
+  `mermaid/preview-base.html`; see `mermaid/README.md` for the width table.
+- **Width per buffer**: `C-c C-c W` / `SPC m W` picks a width preset (or a
+  custom `52em` / `700px` / `none`) and stores it in the buffer-local
+  `my/markdown-preview-width`, rewriting that buffer's `markdown-command` to
+  `...markdown-preview.sh --width=52em`. No effect on other buffers or the
+  default. `markdown-mode` splits `markdown-command` on whitespace and runs it
+  without a shell, hence the single `--width=W` token.
+- Mermaid fences render via mermaid.js inlined in `mermaid-header.html` (needed
+  because the page is opened from `file://`); `C-c C-c m` renders the fence at
+  point to an image with `mmdc`. Regenerate the header with
+  `./mermaid/build-mermaid-header.sh` after upgrading mermaid-cli, then
+  `./deploy-mermaid.sh`.
+- `mermaid.min.js` (3.5 MB build input) is **not** committed; the generated
+  `mermaid-header.html` is, so a fresh clone previews diagrams without node/npm.
+
 ### Other Configurations
 
 - **Whitespace cleanup**: `dotspacemacs-whitespace-cleanup 'trailing` (global)
@@ -235,7 +258,9 @@ When making changes to `.spacemacs`:
 myemacs/
 ├── .spacemacs          # Canonical Spacemacs config (single source of truth)
 ├── deploy-spacemacs.sh # Smart deploy: backup + report + install (never touches ~/.spacemacs.local)
-├── setup.sh            # Emacs installation script (calls deploy-spacemacs.sh)
+├── deploy-mermaid.sh   # Installs ./mermaid/ assets to ~/.emacs.d/mermaid/ (backup + report)
+├── mermaid/            # Markdown preview assets: pandoc wrapper, CSS, mermaid.js header
+├── setup.sh            # Emacs installation script (calls both deploy scripts)
 ├── AGENT.md            # This file
 └── README.md           # (if needed)
 ```
@@ -248,7 +273,9 @@ template by the first deploy).
 
 1. Clone this repository
 2. Run `./deploy-spacemacs.sh` (installs `./.spacemacs` to `~/.spacemacs` and
-   creates a `~/.spacemacs.local` template for machine-local settings)
+   creates a `~/.spacemacs.local` template for machine-local settings) and
+   `./deploy-mermaid.sh` (installs the Markdown preview assets to
+   `~/.emacs.d/mermaid/`) — or just run `./setup.sh`, which does both
 3. Install Spacemacs if not already installed
 4. Launch Emacs - it will install packages on first run
 5. Reload configuration with `SPC f e R`
