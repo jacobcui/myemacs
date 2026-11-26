@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spacemacs 快捷键</title>
+<!--
+  数据来自同目录的 spacemacs-shortcuts.txt（每条含 简体 / 繁體 / English 三种语言）。
+   · 用 http(s) 打开（python3 -m http.server）→ 每次都直接读 .txt，改完刷新即可。
+   · 直接双击本文件（file://）→ 浏览器禁止读取本地 txt，改用同目录的
+     shortcuts-data.js 快照；改完 .txt 后运行 ./build.sh 重新生成快照。
+     shortcuts-data.js 由 build.sh 自动生成，不要手改。
+-->
+<style>
+:root{
+  /* 取色自参考截图 */
+  --bg:        #404040;   /* 深灰底 */
+  --bar:       #383838;   /* 顶部标题栏 */
+  --key:       #e8e44c;   /* 按键 / 分区标题：黄绿色 */
+  --fg:        #ffffff;   /* 描述文字：白色 */
+  --fg-dim:    #c8c8c8;
+  --banner:    #e2e228;   /* 黄色横条 */
+  --banner-fg: #1e1e1e;
+  --line:      rgba(255,255,255,.10);
+  --hover:     rgba(255,255,255,.055);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
+          Helvetica, "PingFang SC", "PingFang TC", "Hiragino Sans GB",
+          "Microsoft YaHei", "Microsoft JhengHei", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--fg);
+  font-family:var(--sans);
+  font-size:13.5px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  color-scheme:dark;
+}
+
+/* ---------- 顶栏 ---------- */
+header{
+  position:sticky; top:0; z-index:10;
+  display:flex; align-items:center; gap:14px;
+  padding:11px 26px 10px;
+  background:var(--bar);
+  border-bottom:1px solid var(--line);
+}
+h1{
+  flex:1 1 auto;
+  margin:0;
+  font-size:19px;
+  font-weight:700;
+  letter-spacing:.2px;
+  color:#fff;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* 语言切换 */
+.langs{
+  flex:0 0 auto;
+  display:flex;
+  background:rgba(0,0,0,.28);
+  border:1px solid var(--line);
+  border-radius:6px;
+  overflow:hidden;
+}
+.langs button{
+  appearance:none; -webkit-appearance:none;
+  margin:0;
+  padding:4px 10px;
+  border:0;
+  background:none;
+  color:#9d9d9d;
+  font-family:inherit;
+  font-size:12px;
+  line-height:1.45;
+  cursor:pointer;
+}
+.langs button + button{border-left:1px solid var(--line)}
+.langs button:hover{color:#fff;background:rgba(255,255,255,.06)}
+.langs button.on{background:var(--key);color:#2b2b00;font-weight:600}
+
+#q{
+  flex:0 0 auto;
+  width:230px;
+  padding:5px 10px;
+  font:inherit;
+  font-size:12.5px;
+  color:var(--fg);
+  background:rgba(0,0,0,.28);
+  border:1px solid var(--line);
+  border-radius:6px;
+  outline:none;
+}
+#q::placeholder{color:#9a9a9a}
+#q:focus{border-color:var(--key);background:rgba(0,0,0,.42)}
+#q::-webkit-search-cancel-button{filter:invert(.7)}
+
+/* ---------- 多列布局（像参考图那样一栏一栏排下去） ---------- */
+main{
+  max-width:1720px;
+  margin:0 auto;
+  padding:20px 26px 40px;
+  column-width:300px;
+  column-gap:3.4rem;
+}
+section{
+  break-inside:avoid;
+  -webkit-column-break-inside:avoid;
+  margin:0 0 1.5rem;
+}
+h2{
+  margin:0 0 .45rem;
+  text-align:center;
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:.3px;
+  color:var(--key);
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:13.5px;
+}
+td{
+  padding:1px 0;
+  vertical-align:top;
+  line-height:1.5;
+}
+td.k{
+  text-align:right;
+  white-space:nowrap;
+  color:var(--key);
+  font-weight:500;
+}
+td.k::after{content:" :"}
+td.d{
+  padding-left:.55em;
+  color:var(--fg);
+  font-weight:400;
+}
+tr:hover td{background:var(--hover)}
+td.note{
+  color:var(--fg-dim);
+  font-style:italic;
+  padding-left:.2em;
+}
+
+/* ---------- 整页宽的黄条（对应 txt 里以 ! 开头的行） ---------- */
+.banner{
+  break-inside:avoid;
+  column-span:all;
+  -webkit-column-span:all;
+  margin:6px 0 20px;
+  padding:3px 14px;
+  background:var(--banner);
+  color:var(--banner-fg);
+  font-size:13px;
+  font-weight:600;
+}
+
+/* ---------- 底部说明 ---------- */
+footer{
+  column-span:all;
+  -webkit-column-span:all;
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--line);
+  color:#9d9d9d;
+  font-size:12px;
+  line-height:1.7;
+}
+footer code{
+  font-family:"SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size:11.5px;
+  color:#d7d7d7;
+  background:rgba(0,0,0,.25);
+  padding:1px 5px;
+  border-radius:4px;
+}
+#empty{display:none;color:var(--fg-dim);padding:22px 0;font-size:13.5px}
+
+@media (max-width:760px){
+  header{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  h1{flex:1 1 100%;font-size:17px}
+  #q{flex:1 1 140px;width:auto}
+  main{padding:16px 14px 32px;column-width:auto;column-count:1}
+}
+
+@media print{
+  :root{--bg:#fff;--bar:#fff;--fg:#111;--key:#6b6b00;--fg-dim:#444;--line:#ccc}
+  body{background:#fff;color:#111;font-size:10px}
+  header{position:static;border-bottom:1px solid #ccc}
+  h1{color:#000}
+  #q,.langs{display:none}
+  main{column-count:2;column-width:auto;column-gap:1.3rem;max-width:none;padding:6px 0}
+  .banner{background:#f2e800;color:#000}
+  h2{color:#5a5a00}
+  td.k{color:#5a5a00}
+  td.d{color:#111}
+  tr:hover td{background:none}
+  footer{color:#555}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title">Spacemacs 快捷键</h1>
+  <div class="langs" id="langs" role="group" aria-label="Language">
+    <button type="button" data-lang="zh-Hans">简体</button>
+    <button type="button" data-lang="zh-Hant">繁體</button>
+    <button type="button" data-lang="en">English</button>
+  </div>
+  <input id="q" type="search" placeholder="搜索按键或描述…" autocomplete="off" spellcheck="false">
+</header>
+
+<main id="main"></main>
+<div id="empty"></div>
+
+<script src="shortcuts-data.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var LANGS = ["zh-Hans", "zh-Hant", "en"];
+  var STORE = "spacemacs-shortcuts:lang";
+
+  /* 界面文字（三种语言） */
+  var UI = {
+    "zh-Hans": {
+      title: "Spacemacs 快捷键",
+      ph: "搜索按键或描述…",
+      empty: "没有匹配的快捷键。",
+      live: function (n) {
+        return "共 <b>" + n + "</b> 条 · 数据实时读取自 <code>spacemacs-shortcuts.txt</code>" +
+               " · 改完这个 txt 刷新页面即可生效";
+      },
+      snap: function (n) {
+        return "共 <b>" + n + "</b> 条 · 数据来自快照 <code>shortcuts-data.js</code>" +
+               "（file:// 下浏览器不允许读本地 txt）· 改完 <code>spacemacs-shortcuts.txt</code> 后" +
+               "在本目录运行 <code>./build.sh</code> 再刷新；或者用 " +
+               "<code>python3 -m http.server 8000</code> 打开本页，就能直接读 txt";
+      },
+      errTitle: "读不到快捷键数据",
+      errReason: "缺少同目录的 shortcuts-data.js，而且 file:// 下不能直接读 spacemacs-shortcuts.txt",
+      errFix: "在 shortcuts/ 目录运行 ./build.sh 生成快照，或者运行 python3 -m http.server 8000 后访问 http://localhost:8000/",
+      err: ["原因", "解决"]
+    },
+    "zh-Hant": {
+      title: "Spacemacs 快速鍵",
+      ph: "搜尋按鍵或描述…",
+      empty: "沒有符合的快速鍵。",
+      live: function (n) {
+        return "共 <b>" + n + "</b> 條 · 資料即時讀取自 <code>spacemacs-shortcuts.txt</code>" +
+               " · 改完這個 txt 重新整理即可生效";
+      },
+      snap: function (n) {
+        return "共 <b>" + n + "</b> 條 · 資料來自快照 <code>shortcuts-data.js</code>" +
+               "（file:// 下瀏覽器不允許讀取本機 txt）· 改完 <code>spacemacs-shortcuts.txt</code> 後" +
+               "在本目錄執行 <code>./build.sh</code> 再重新整理；或者用 " +
+               "<code>python3 -m http.server 8000</code> 開啟本頁，就能直接讀 txt";
+      },
+      errTitle: "讀不到快速鍵資料",
+      errReason: "缺少同目錄的 shortcuts-data.js，而且 file:// 下不能直接讀 spacemacs-shortcuts.txt",
+      errFix: "在 shortcuts/ 目錄執行 ./build.sh 產生快照，或者執行 python3 -m http.server 8000 後開啟 http://localhost:8000/",
+      err: ["原因", "解決"]
+    },
+    "en": {
+      title: "Spacemacs Shortcuts",
+      ph: "Search keys or descriptions…",
+      empty: "No matching shortcuts.",
+      live: function (n) {
+        return "<b>" + n + "</b> shortcuts · loaded live from <code>spacemacs-shortcuts.txt</code>" +
+               " · edit the txt and refresh";
+      },
+      snap: function (n) {
+        return "<b>" + n + "</b> shortcuts · from the <code>shortcuts-data.js</code> snapshot" +
+               " (a browser may not read a local txt over file://) · after editing" +
+               " <code>spacemacs-shortcuts.txt</code> run <code>./build.sh</code> here and refresh —" +
+               " or serve the folder with <code>python3 -m http.server 8000</code> to read the txt directly";
+      },
+      errTitle: "Shortcut data could not be loaded",
+      errReason: "shortcuts-data.js is missing next to this page, and a browser may not read spacemacs-shortcuts.txt over file://",
+      errFix: "Run ./build.sh in the shortcuts/ directory to generate the snapshot, or run python3 -m http.server 8000 and open http://localhost:8000/",
+      err: ["Why", "Fix"]
+    }
+  };
+
+  /* ---------------------------------------------------------------
+     解析 txt：
+       [简 | 繁 | en]            → 分区标题
+       按键 | 简 | 繁 | en        → 一条快捷键
+       ! 简 | 繁 | en            → 整页宽黄条
+       # 注释 / 空行              → 忽略
+       没有 "|" 的行              → 一条斜体说明
+     语言不足三种时，缺的用已有的第一种语言补齐（回退到简体）。
+     --------------------------------------------------------------- */
+  function lang3(parts) {
+    var out = parts.slice(0, 3);
+    var first = "";
+    for (var i = 0; i < out.length; i++) {
+      if (out[i] && !first) first = out[i];
+    }
+    if (!first) first = parts[0] || "";
+    for (var j = 0; j < 3; j++) {
+      if (!out[j]) out[j] = first;
+    }
+    return out;
+  }
+
+  function split3(text) {
+    return lang3(text.split("|").map(function (s) { return s.trim(); }));
+  }
+
+  function parse(text) {
+    var items = [];
+    var cur = null;
+    var lines = String(text).split(/\r?\n/);
+
+    function ensureSection() {
+      if (!cur) {
+        cur = { n: lang3(["常用"]), rows: [] };
+        items.push({ type: "section", sec: cur });
+      }
+      return cur;
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      /* "#" 开头是注释；但 "# |" 开头是一条按键为 # 的快捷键 */
+      if (line.charAt(0) === "#" && !/^#\s*\|/.test(line)) continue;
+
+      if (line.charAt(0) === "[" && line.charAt(line.length - 1) === "]") {
+        cur = { n: split3(line.slice(1, -1)), rows: [] };
+        items.push({ type: "section", sec: cur });
+        continue;
+      }
+      if (line.charAt(0) === "!") {
+        items.push({ type: "banner", b: split3(line.slice(1)) });
+        continue;
+      }
+      var bar = line.indexOf("|");
+      if (bar < 0) {
+        ensureSection().rows.push({ note: line });
+        continue;
+      }
+      var k = line.slice(0, bar).trim();
+      var d = split3(line.slice(bar + 1));
+      if (!k && !d[0]) continue;
+      ensureSection().rows.push({ k: k, d: d, hay: haystack(k, d) });
+    }
+    return items;
+  }
+
+  /* 搜索用的归一化文本：忽略空格和 +，三种语言的文字都能搜到 */
+  function norm(s) {
+    return String(s).toLowerCase().replace(/[\s+]/g, "");
+  }
+  function haystack(k, d) {
+    var parts = [norm(k)];
+    for (var i = 0; i < d.length; i++) parts.push(norm(d[i]));
+    return parts.join("\u0000");
+  }
+
+  var MODEL = null;
+  var sectionEls = [];
+  var bannerEls = [];
+  var totalRows = 0;
+  var source = "snapshot";
+  var lang = "zh-Hans";
+
+  function render() {
+    var main = document.getElementById("main");
+    main.textContent = "";
+    sectionEls = [];
+    bannerEls = [];
+    totalRows = 0;
+
+    var li = LANGS.indexOf(lang);
+    if (li < 0) li = 0;
+    var frag = document.createDocumentFragment();
+
+    MODEL.forEach(function (it) {
+      if (it.type === "banner") {
+        var b = document.createElement("div");
+        b.className = "banner";
+        b.textContent = it.b[li];
+        bannerEls.push({ el: b, hay: norm(it.b.join(" ")) });
+        frag.appendChild(b);
+        return;
+      }
+      if (it.type !== "section") return;
+
+      var sec = it.sec;
+      var el = document.createElement("section");
+      var h = document.createElement("h2");
+      h.textContent = sec.n[li];
+      el.appendChild(h);
+
+      var table = document.createElement("table");
+      var body = document.createElement("tbody");
+      var rows = [];
+
+      sec.rows.forEach(function (r) {
+        var tr = document.createElement("tr");
+        if (r.note !== undefined) {
+          var td = document.createElement("td");
+          td.className = "note";
+          td.colSpan = 2;
+          td.textContent = r.note;
+          tr.appendChild(td);
+          body.appendChild(tr);
+          rows.push({ el: tr, hay: norm(r.note) });
+        } else {
+          var tk = document.createElement("td");
+          tk.className = "k";
+          tk.textContent = r.k;
+          var td2 = document.createElement("td");
+          td2.className = "d";
+          td2.textContent = r.d[li];
+          tr.appendChild(tk);
+          tr.appendChild(td2);
+          body.appendChild(tr);
+          totalRows++;
+          rows.push({ el: tr, hay: r.hay });
+        }
+      });
+
+      table.appendChild(body);
+      el.appendChild(table);
+      frag.appendChild(el);
+      sectionEls.push({ el: el, rows: rows });
+    });
+
+    main.appendChild(frag);
+
+    var f = document.createElement("footer");
+    f.innerHTML = (source === "txt" ? UI[lang].live : UI[lang].snap)(totalRows);
+    main.appendChild(f);
+
+    document.getElementById("empty").textContent = UI[lang].empty;
+    document.getElementById("q").placeholder = UI[lang].ph;
+  }
+
+  function filter(query) {
+    var q = norm(query);
+    var shown = 0;
+    bannerEls.forEach(function (b) {
+      b.el.style.display = (!q || b.hay.indexOf(q) >= 0) ? "" : "none";
+    });
+    sectionEls.forEach(function (s) {
+      var visible = 0;
+      s.rows.forEach(function (r) {
+        var hit = !q || r.hay.indexOf(q) >= 0;
+        r.el.style.display = hit ? "" : "none";
+        if (hit) visible++;
+      });
+      s.el.style.display = visible ? "" : "none";
+      shown += visible;
+    });
+    document.getElementById("empty").style.display =
+      (q && shown === 0) ? "block" : "none";
+  }
+
+  function fatal() {
+    var main = document.getElementById("main");
+    main.textContent = "";
+    var sec = document.createElement("section");
+    var h = document.createElement("h2");
+    h.textContent = UI[lang].errTitle;
+    sec.appendChild(h);
+    var table = document.createElement("table");
+    var body = document.createElement("tbody");
+    [[UI[lang].err[0], UI[lang].errReason], [UI[lang].err[1], UI[lang].errFix]]
+      .forEach(function (pair) {
+        var tr = document.createElement("tr");
+        var a = document.createElement("td");
+        a.className = "k";
+        a.textContent = pair[0];
+        var b = document.createElement("td");
+        b.className = "d";
+        b.textContent = pair[1];
+        tr.appendChild(a);
+        tr.appendChild(b);
+        body.appendChild(tr);
+      });
+    table.appendChild(body);
+    sec.appendChild(table);
+    main.appendChild(sec);
+  }
+
+  var MODEL_COUNT = 0;
+
+  function applyLang(next, box) {
+    lang = LANGS.indexOf(next) >= 0 ? next : "zh-Hans";
+    try { localStorage.setItem(STORE, lang); } catch (e) {}
+    document.documentElement.lang = lang;
+    document.title = UI[lang].title;
+    document.getElementById("title").textContent = UI[lang].title;
+    var btns = document.querySelectorAll("#langs button");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = btns[i].getAttribute("data-lang") === lang ? "on" : "";
+    }
+    if (MODEL) {
+      render();
+      filter(box ? box.value : "");
+    }
+  }
+
+  function boot() {
+    var box = document.getElementById("q");
+
+    function start(text, src) {
+      source = src;
+      MODEL = parse(text);
+      applyLang(lang, box);
+    }
+
+    function fallback() {
+      if (typeof window.__SHORTCUTS_TEXT__ === "string" && window.__SHORTCUTS_TEXT__.length) {
+        start(window.__SHORTCUTS_TEXT__, "snapshot");
+      } else {
+        applyLang(lang);
+        fatal();
+      }
+    }
+
+    /* 语言优先级：?lang= → 上次选择 → 简体 */
+    var params = null;
+    try { params = new URLSearchParams(window.location.search); } catch (e) { params = null; }
+    var wanted = params && params.get("lang");
+    if (!wanted) {
+      try { wanted = localStorage.getItem(STORE); } catch (e) { wanted = null; }
+    }
+    lang = LANGS.indexOf(wanted) >= 0 ? wanted : "zh-Hans";
+
+    var langBtns = document.querySelectorAll("#langs button");
+    for (var i = 0; i < langBtns.length; i++) {
+      langBtns[i].addEventListener("click", function () {
+        applyLang(this.getAttribute("data-lang"), box);
+      });
+    }
+
+    box.addEventListener("input", function () { filter(box.value); });
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { box.value = ""; filter(""); }
+    });
+
+    /* ?q=xxx 预填搜索 */
+    var preset = (params && params.get("q")) || "";
+    if (preset) { box.value = preset; }
+
+    try {
+      fetch("spacemacs-shortcuts.txt", { cache: "no-store" })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.text();
+        })
+        .then(function (text) {
+          if (!text || text.indexOf("[") < 0) throw new Error("empty");
+          start(text, "txt");
+        })
+        .catch(fallback);
+    } catch (e) {
+      fallback();
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>

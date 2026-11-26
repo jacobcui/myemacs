@@ -625,6 +625,16 @@ Put your configuration code here, except for variables that should be set
 before packages are loaded."
   (setq mac-command-modifier 'control)
 
+  ;; Projectile 3.5 dropped the dedicated `helm'/`ivy'/`ido' completion-system
+  ;; values: it now treats any `functionp' value as a custom completion
+  ;; function.  The Helm layer still sets `projectile-completion-system' to
+  ;; the symbol `helm', which is `fboundp', so Projectile calls
+  ;; `(helm PROMPT CHOICES)'.  Helm then reads PROMPT as :sources and CHOICES
+  ;; as :input and fails with "Error in nil buffer: Initial input should be a
+  ;; string or nil".  Use `default' instead; `completing-read' still goes
+  ;; through Helm because `helm-mode' is enabled globally.
+  (setq projectile-completion-system 'default)
+
   ;; Fix Magit version conflict with transient (built-in package)
   (setq package-install-upgrade-built-in t)
 
@@ -1460,6 +1470,112 @@ Otherwise falls back to the commit page, which links the PR."
   ;; Toggle project+imenu breadcrumb header with SPC t B.
   (when (fboundp 'breadcrumb-mode)
     (spacemacs/set-leader-keys "t B" 'breadcrumb-mode))
+
+  ;; --- Outline side window: classes/functions of the focused file ---
+  ;;
+  ;; A right-hand side window that lists the current file's imenu entries
+  ;; (classes, functions, methods, variables) and rebuilds itself whenever the
+  ;; focused window switches to another file.  lsp-ui-imenu does the
+  ;; rendering; imenu supplies the entries, so LSP buffers use document
+  ;; symbols from pyright/tsserver/Volar/sqls while plain major modes
+  ;; (emacs-lisp, org, python without LSP, ...) use their own imenu index.
+  ;;
+  ;; SPC t O       toggle the outline window (once open it stays open)
+  ;; SPC m g M     Spacemacs' existing lsp-ui-imenu command
+  ;;
+  ;; The side window is dedicated, so file/buffer switching never reuses it.
+  (defconst my/outline-buffer-name "*lsp-ui-imenu*")
+
+  (defvar my/outline-refresh-timer nil
+    "Pending debounce timer used by my/outline--refresh.")
+
+  (defun my/outline--refresh ()
+    "Rebuild the outline window from the selected window's buffer."
+    (setq my/outline-refresh-timer nil)
+    (let ((buf (window-buffer (selected-window))))
+      (when (and (get-buffer-window my/outline-buffer-name t)
+                 (not (window-minibuffer-p))
+                 (not (eq buf (get-buffer my/outline-buffer-name)))
+                 (buffer-file-name buf)
+                 (fboundp 'lsp-ui-imenu--refresh))
+        (with-current-buffer buf
+          ;; Buffers without an imenu index (dired, *Messages*, ...) must not
+          ;; raise from a redisplay hook; keep the last good outline instead.
+          (condition-case nil
+              (lsp-ui-imenu--refresh)
+            (error nil))))))
+
+  (defun my/outline--schedule-refresh (&rest _)
+    "Debounce an outline refresh after focus or buffer changes.
+Added to window-selection-change-functions and
+window-buffer-change-functions; these run during redisplay, hence the
+timer instead of doing the (possibly LSP-backed) imenu scan inline."
+    (when (and (get-buffer-window my/outline-buffer-name t)
+               (not (window-minibuffer-p))
+               (not (timerp my/outline-refresh-timer)))
+      (setq my/outline-refresh-timer
+            (run-at-time 0.1 nil #'my/outline--refresh))))
+
+  (defun my/outline--target-buffer ()
+    "Return the buffer the outline should describe.
+The current buffer when it visits a file; otherwise the most recently used
+file buffer (e.g. when focus is in the treemacs window)."
+    (or (and (buffer-file-name) (current-buffer))
+        (catch 'file-buffer
+          (dolist (buf (buffer-list))
+            (when (and (buffer-file-name buf)
+                       (not (eq buf (get-buffer my/outline-buffer-name))))
+              (throw 'file-buffer buf))))))
+
+  (defun my/outline-open ()
+    "Show the outline side window for the current or most recent file.
+Focus stays in the current window."
+    (interactive)
+    (require 'lsp-ui-imenu nil t)
+    (unless (get-buffer-window my/outline-buffer-name t)
+      (let ((buf (my/outline--target-buffer)))
+        (cond
+         ((null buf)
+          (message "Outline: open a file buffer first"))
+         (t
+          (save-selected-window
+            (with-current-buffer buf
+              (condition-case err
+                  (lsp-ui-imenu)
+                (error
+                 (message "Outline unavailable for %s: %s"
+                          (buffer-name buf)
+                          (error-message-string err)))))))))))
+
+  (defun my/outline-close ()
+    "Hide the outline side window, remembering its current width.
+The next `my/outline-open' reuses that width instead of resetting to 34."
+    (interactive)
+    (when-let ((win (get-buffer-window my/outline-buffer-name t)))
+      (setq lsp-ui-imenu-window-width (window-width win))
+      (with-selected-window win
+        (lsp-ui-imenu--kill))))
+
+  (defun my/outline-toggle ()
+    "Toggle the outline side window."
+    (interactive)
+    (if (get-buffer-window my/outline-buffer-name t)
+        (my/outline-close)
+      (my/outline-open)))
+
+  ;; Right side, 34 columns to start, resizable with the usual window commands
+  ;; (C-x { / C-x }, or drag the divider); the width last used is remembered on
+  ;; close.  The package's own auto-refresh re-renders on every keystroke, which
+  ;; is needless here because we refresh on focus change.
+  (with-eval-after-load 'lsp-ui-imenu
+    (setq lsp-ui-imenu-buffer-position 'right
+          lsp-ui-imenu-window-width 34
+          lsp-ui-imenu-window-fix-width nil
+          lsp-ui-imenu-auto-refresh nil))
+
+  (add-hook 'window-selection-change-functions #'my/outline--schedule-refresh)
+  (add-hook 'window-buffer-change-functions #'my/outline--schedule-refresh)
+  (spacemacs/set-leader-keys "t O" #'my/outline-toggle)
 
   ;; --- consult / consult-lsp: fast symbol & method navigation ---
   ;; These work fine alongside Helm; they add extra jump commands.

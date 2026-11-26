@@ -216,6 +216,16 @@ connections:
 - **Font**: JetBrainsMono Nerd Font, size 14. Modeline icons (doom-modeline) use `nerd-icons`, which requires the **"Symbols Nerd Font Mono"** font — install it with `M-x nerd-icons-install-fonts` on every new machine.
 - **Mode line**: doom theme
 - **Treemacs**: Opens automatically on startup
+- **Outline window**: `SPC t O` (the letter O, not zero) toggles a right-hand
+  `lsp-ui-imenu` side window listing the focused file's imenu entries (LSP
+  document symbols in pyright/tsserver/Volar/sqls buffers, the major mode's own
+  imenu elsewhere). From the treemacs window it falls back to the most recent
+  file buffer.
+  A 0.1 s debounced refresh runs from `window-selection-change-functions` and
+  `window-buffer-change-functions`, so it follows focus/file switches; buffers
+  without an imenu index keep the last outline. It is resizable (`C-x {` /
+  `C-x }` or drag the divider) and remembers the width when closed.
+  `SPC m g M` still opens it once on demand.
 - **macOS**: Command key mapped to Control
 - **vterm**: Requires cmake (installed via Homebrew)
 
