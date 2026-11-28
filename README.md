@@ -1,598 +1,210 @@
-# Spacemacs Search Tools Installation Guide
+# 🚀 myemacs — A modern, batteries-included Spacemacs configuration
 
-This guide provides detailed instructions for installing all recommended search tools for Spacemacs on Ubuntu/Debian systems. These tools significantly improve search performance and functionality in Spacemacs.
+> A personal Spacemacs / Emacs setup that's been refined over 12 years, optimized
+> for fast keyboard-driven editing, a rich **LSP / language-server** workflow,
+> **Jira** and **magit** integrations, and `mermaid`-rendered **Markdown previews** —
+> all with a safe deployment model for syncing across multiple laptops.
 
-## Overview
+[![Spacemacs](https://img.shields.io/badge/Spacemacs-%23175537.svg?style=flat&logo=spacemacs&logoColor=white)]()
+[![GNU Emacs](https://img.shields.io/badge/Emacs-30.2-%237F5AB6.svg?style=flat&logo=gnu-emacs&logoColor=white)]()
+[![Vim keybindings](https://img.shields.io/badge/editing-evil%20%2F%20vim-%2300A98F.svg?style=flat)]()
+[![LSP](https://img.shields.io/badge/LSP-language%20servers-%232366D3.svg?style=flat)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Spacemacs supports multiple search tools in order of preference:
-1. **ag** (The Silver Searcher) - Fastest and most feature-rich
-2. **rg** (ripgrep) - Very fast with excellent Unicode support
-3. **pt** (The Platinum Searcher) - Go-based alternative
-4. **ack** - Traditional Perl-based tool
-5. **grep** - System fallback
+---
 
-## Prerequisites
+## Why this configuration?
 
-- Ubuntu 24.04 LTS (or compatible Debian-based system)
-- sudo privileges
-- Internet connection
+This repo is the **single source of truth** for my Spacemacs setup, and it's built
+to be *safely shared across machines* instead of hand-editing `~/.spacemacs` on
+each laptop. It solves real problems people hit with Emacs/Spacemacs:
 
-## Installation Instructions
+- **Version-controlled, machine-portable config.** Edit once, deploy everywhere.
+- **Machine-local settings never get clobbered.** Per-host tweaks live in a
+  separate `~/.spacemacs.local` that deploys never touch.
+- **A "smart" deploy flow** that backs up, diffs, and reports before overwriting —
+  no more losing local settings to a bad sync.
 
-### 1. Update System Packages
+---
 
-```bash
-sudo apt update
-sudo apt upgrade -y
+## ✨ Highlights
+
+### 🔎 Fast, modern search & navigation
+- `ag` / `rg` / `pt` / `ack` configured with Spacemacs' search tools
+  (see [`SPACEMACS-SETUP.md`](SPACEMACS-SETUP.md)).
+- **Projectile**-powered project switching, file find, and search
+  (`SPC p p`, `SPC p f`, `SPC p s s`).
+- **avy** quick jumps, **imenu** function navigation, and a live LSP **outline
+  sidebar** (`SPC t O`).
+
+### 🧠 First-class LSP / language-server integration
+Works out of the box for the languages this setup is tuned for:
+
+| Language | Language server |
+|----------|-----------------|
+| Python   | pyright + ruff formatter |
+| TypeScript / JavaScript / Vue | Volar + `typescript-language-server` |
+| SQL      | `sqls` (built into `lsp-mode`) |
+
+Full go-to-definition, references, rename, hover docs, formatting, and code
+actions from the Spacemacs LSP layer.
+
+### ✅ Magit + inline blame with host-aware links
+- Toggle inline **git blame** (blamer) — `SPC g B`.
+- Jump straight from a line to its **commit or PR in the browser** — `SPC g o` /
+  `SPC g O` — automatically building the right URL for **GitHub, Azure DevOps,
+  GitLab, or Bitbucket**.
+
+### 📋 A Jira Cloud dashboard inside Emacs
+A magit-style tabular Jira dashboard (`SPC o j`): board views, **sprint** and
+**fix-version** filters (with real-name completion), pagination, and a
+`customize` setup screen. Credentials come from `~/.authinfo`, not the repo.
+
+### 📝 Markdown preview with live mermaid diagrams
+Press `SPC m p` to render a Markdown buffer as a clean HTML page that renders
+`mermaid` code-fence diagrams in the browser — with per-buffer column-width
+presets (`SPC m W`). No node/npm needed to preview:
+
+```
+buffer -> markdown-preview.sh -> pandoc (+mermaid.lua) -> HTML -> browser
 ```
 
-### 2. Install ag (The Silver Searcher)
+### 🧱 Vim modal editing everywhere
+Evil-mode vim keybindings with Powerline-style theming, **`fd`** escape,
+smartparens, and evil text objects — including `ai` / `ii` indent objects that
+make selecting/deleting whole Python functions trivial.
 
-The Silver Searcher is the fastest and most recommended search tool.
+### 🗂️ A printable, trilingual Spacemacs cheat-sheet
+The bundled `shortcuts/` page is a **self-contained HTML keybinding reference**
+in **简体中文 / 繁體中文 / English** with live search and print styles. Open it
+straight from the browser:
 
-```bash
-sudo apt install -y silversearcher-ag
+- **Live demo**: open [`shortcuts/index.html`](shortcuts/index.html) directly, or
+  `cd shortcuts && python3 -m http.server 8000`.
+- Hunt for a binding with instant search (`SPC + f + f` → type `ff`).
+- Keyboard-driven and printable via `Cmd/Ctrl + P`.
+
+---
+
+## 📦 What's inside
+
 ```
-
-**Verify installation:**
-```bash
-ag --version
-# Expected output: ag version 2.2.0
-```
-
-### 3. Install rg (ripgrep)
-
-ripgrep is an extremely fast line-oriented search tool.
-
-```bash
-# Install via snap (recommended for latest version)
-sudo snap install ripgrep --classic
-
-# Alternative: Install via apt (may be older version)
-# sudo apt install -y ripgrep
-```
-
-**Verify installation:**
-```bash
-rg --version
-# Expected output: ripgrep 12.1.0
-```
-
-### 4. Install ack
-
-ack is a traditional Perl-based search tool.
-
-```bash
-sudo apt install -y ack
-```
-
-**Verify installation:**
-```bash
-ack --version
-# Expected output: ack v3.7.0
-```
-
-### 5. Install pt (The Platinum Searcher)
-
-The Platinum Searcher is a Go-based search tool. Since it's not available in standard repositories, we'll install it from a pre-built binary.
-
-```bash
-# Download the latest release
-wget -O /tmp/pt.tar.gz https://github.com/monochromegane/the_platinum_searcher/releases/download/v2.2.0/pt_linux_amd64.tar.gz
-
-# Extract and install
-cd /tmp
-tar -xzf pt.tar.gz
-sudo mv pt_linux_amd64/pt /usr/local/bin/
-sudo chmod +x /usr/local/bin/pt
-
-# Clean up
-rm -rf /tmp/pt.tar.gz /tmp/pt_linux_amd64
-```
-
-**Verify installation:**
-```bash
-pt --version
-# Expected output: pt version 2.2.0
-```
-
-### 6. Verify All Tools
-
-Run this command to verify all search tools are installed and accessible:
-
-```bash
-echo "=== Search Tools Verification ==="
-echo "ag: $(which ag) - $(ag --version | head -1)"
-echo "rg: $(which rg) - $(rg --version | head -1)"
-echo "pt: $(which pt) - $(pt --version | head -1)"
-echo "ack: $(which ack) - $(ack --version | head -1)"
-echo "grep: $(which grep) - $(grep --version | head -1)"
-```
-
-Expected output:
-```
-=== Search Tools Verification ===
-ag: /usr/bin/ag - ag version 2.2.0
-rg: /snap/bin/rg - ripgrep 12.1.0
-pt: /usr/local/bin/pt - pt version 2.2.0
-ack: /usr/bin/ack - ack v3.7.0
-grep: /bin/grep - grep (GNU grep) 3.11
-```
-
-## Spacemacs Configuration
-
-### Update .spacemacs Configuration
-
-Add or modify the following line in your `~/.spacemacs` file:
-
-```lisp
-;; List of search tool executable names. Spacemacs uses the first installed
-;; tool of the list. Supported tools are `rg', `ag', `pt', `ack' and `grep'.
-;; (default '("rg" "ag" "pt" "ack" "grep"))
-dotspacemacs-search-tools '("ag" "rg" "pt" "ack" "grep")
-```
-
-### Reload Spacemacs Configuration
-
-After updating your configuration:
-
-1. **Option 1**: Restart Emacs completely
-2. **Option 2**: Reload configuration in Spacemacs:
-   - Press `SPC f e R` (Spacemacs style)
-   - Or press `M-m f e R` (Emacs style)
-
-## Testing the Installation
-
-### Test Search Commands in Spacemacs
-
-1. **Test ag search:**
-   - Press `SPC s a g` (help-ag)
-   - This should open the ag search interface
-
-2. **Test general search:**
-   - Press `SPC s s` for general search
-   - Spacemacs should automatically use the fastest available tool (ag)
-
-3. **Test project search:**
-   - Press `SPC s p` for project search
-   - Should use ag for fast project-wide searching
-
-## Troubleshooting
-
-### Common Issues
-
-#### 1. "ag is not installed" Error
-
-**Problem**: Spacemacs still reports ag is not installed after installation.
-
-**Solutions**:
-- Restart Emacs completely
-- Check if ag is in PATH: `which ag`
-- Verify Spacemacs configuration is correct
-- Try reloading configuration: `SPC f e R`
-
-#### 2. Permission Denied for pt
-
-**Problem**: Permission denied when running pt.
-
-**Solution**:
-```bash
-sudo chmod +x /usr/local/bin/pt
-```
-
-#### 3. pt Not Found
-
-**Problem**: pt command not found after installation.
-
-**Solutions**:
-- Check if /usr/local/bin is in PATH: `echo $PATH`
-- Add to PATH if needed: `export PATH="/usr/local/bin:$PATH"`
-- Add to ~/.bashrc for persistence:
-  ```bash
-  echo 'export PATH="/usr/local/bin:$PATH"' >> ~/.bashrc
-  source ~/.bashrc
-  ```
-
-#### 4. Snap rg Not Working
-
-**Problem**: rg installed via snap not working properly.
-
-**Solutions**:
-- Try installing via apt instead: `sudo apt install -y ripgrep`
-- Check snap installation: `snap list | grep ripgrep`
-- Reinstall snap version: `sudo snap remove ripgrep && sudo snap install ripgrep --classic`
-
-### Verification Commands
-
-```bash
-# Check all tools are in PATH
-which ag rg pt ack grep
-
-# Test each tool works
-ag --version
-rg --version
-pt --version
-ack --version
-grep --version
-
-# Test search functionality
-echo "test content" > /tmp/test.txt
-ag "test" /tmp/test.txt
-rg "test" /tmp/test.txt
-pt "test" /tmp/test.txt
-ack "test" /tmp/test.txt
-rm /tmp/test.txt
-```
-
-## Performance Comparison
-
-| Tool | Speed | Features | Memory Usage | Best For |
-|------|-------|----------|--------------|----------|
-| **ag** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | Low | General use, large codebases |
-| **rg** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | Low | Unicode, complex patterns |
-| **pt** | ⭐⭐⭐⭐ | ⭐⭐⭐ | Low | Go projects, simple searches |
-| **ack** | ⭐⭐⭐ | ⭐⭐⭐ | Medium | Perl projects, compatibility |
-| **grep** | ⭐⭐ | ⭐⭐ | Low | System fallback, simple text |
-
-## Installing libvterm for Emacs vterm
-
-libvterm is a library for terminal emulation that enables the `vterm` package in Emacs, providing a fully-fledged terminal emulator inside Emacs.
-
-### Prerequisites
-
-- Ubuntu 24.04 LTS (or compatible Debian-based system)
-- sudo privileges
-- Emacs with module support
-
-### Installation Steps
-
-#### 1. Install libvterm Library
-
-```bash
-# Install the core libvterm library and development files
-sudo apt install -y libvterm0 libvterm-dev libvterm-bin
-```
-
-#### 2. Install Emacs vterm Packages
-
-```bash
-# Install the Emacs vterm module and elisp package
-sudo apt install -y emacs-libvterm elpa-vterm
-```
-
-#### 3. Verify Installation
-
-```bash
-# Check libvterm version
-pkg-config --modversion vterm
-
-# Verify library files are installed
-ls -la /usr/lib/x86_64-linux-gnu/libvterm*
-
-# Check header files
-ls -la /usr/include/vterm*
-
-# Verify Emacs packages
-dpkg -l | grep vterm
-```
-
-Expected output:
-```
-libvterm version: 0.3.3
-```
-
-### Spacemacs Configuration for vterm
-
-#### Option 1: Add vterm to Configuration Layers
-
-Add `vterm` to your `dotspacemacs-configuration-layers` in `~/.spacemacs`:
-
-```lisp
-dotspacemacs-configuration-layers
-'(;; ... other layers ...
-  vterm
-  ;; ... other layers ...
-  )
-```
-
-#### Option 2: Manual Configuration
-
-Add to your `dotspacemacs/user-config` section:
-
-```lisp
-(defun dotspacemacs/user-config ()
-  "Configuration for user code"
-  
-  ;; Load vterm
-  (require 'vterm)
-  
-  ;; Optional: Set vterm shell
-  (setq vterm-shell "/bin/bash")
-  
-  ;; Optional: Set vterm buffer name
-  (setq vterm-buffer-name "vterm")
-  
-  ;; Optional: Enable vterm in project root
-  (setq vterm-kill-buffer-on-exit t)
-)
-```
-
-### Using vterm in Spacemacs
-
-#### Key Bindings
-
-| Key Binding | Action |
-|-------------|--------|
-| `SPC o t` | Open vterm in current window |
-| `SPC o T` | Open vterm in new window |
-| `SPC o t t` | Toggle vterm |
-| `C-c C-c` | Send interrupt signal |
-| `C-c C-z` | Send suspend signal |
-| `C-c C-d` | Send EOF |
-| `C-c C-l` | Clear buffer |
-
-#### Commands
-
-- `M-x vterm` - Open vterm buffer
-- `M-x vterm-other-window` - Open vterm in other window
-- `M-x vterm-copy-mode` - Enter copy mode
-- `M-x vterm-send-next-key` - Send next key to terminal
-
-### vterm Features
-
-- **Full terminal emulation**: Supports all terminal features
-- **Shell integration**: Works with bash, zsh, fish, etc.
-- **Copy/paste**: Full clipboard integration
-- **Scrollback**: Terminal history buffer
-- **Colors**: Full color support
-- **Unicode**: Complete Unicode support
-- **Performance**: Fast and efficient
-
-### Troubleshooting vterm
-
-#### Common Issues
-
-**1. "vterm module not found" Error**
-
-```bash
-# Check if emacs-libvterm is installed
-dpkg -l | grep emacs-libvterm
-
-# Reinstall if needed
-sudo apt reinstall emacs-libvterm
-```
-
-**2. "libvterm not found" Error**
-
-```bash
-# Check if libvterm is installed
-pkg-config --modversion vterm
-
-# Install if missing
-sudo apt install -y libvterm0 libvterm-dev
-```
-
-**3. vterm Not Loading in Spacemacs**
-
-- Restart Emacs completely
-- Check if vterm layer is enabled
-- Try manual loading: `M-x vterm`
-
-**4. Performance Issues**
-
-```lisp
-;; Add to dotspacemacs/user-config
-(setq vterm-max-scrollback 10000)
-(setq vterm-kill-buffer-on-exit t)
-```
-
-### Verification Commands
-
-```bash
-# Complete verification script
-echo "=== libvterm Installation Verification ==="
-echo "libvterm version: $(pkg-config --modversion vterm)"
-echo "Library files:"
-ls -la /usr/lib/x86_64-linux-gnu/libvterm*
-echo "Header files:"
-ls -la /usr/include/vterm*
-echo "Emacs packages:"
-dpkg -l | grep vterm
-echo "pkg-config flags:"
-pkg-config --cflags --libs vterm
-```
-
-### Alternative Installation Methods
-
-#### From Source (if needed)
-
-```bash
-# Install build dependencies
-sudo apt install -y build-essential cmake pkg-config
-
-# Clone and build libvterm
-git clone https://github.com/neovim/libvterm.git
-cd libvterm
-make
-sudo make install
-sudo ldconfig
-```
-
-#### Using Spacemacs Package Manager
-
-```lisp
-;; Add to dotspacemacs-additional-packages
-dotspacemacs-additional-packages '(vterm)
-```
-
-## Configuring Emacs Server
-
-Emacs server allows you to run Emacs in the background and connect to it from multiple clients, providing faster startup times and shared state.
-
-### Enable Emacs Server in Spacemacs
-
-The following configuration has been added to your `~/.spacemacs`:
-
-```lisp
-;; Enable Emacs server
-dotspacemacs-enable-server t
-
-;; Use default server socket directory
-dotspacemacs-server-socket-dir nil
-
-;; Keep server running when quitting Emacs
-dotspacemacs-persistent-server t
-```
-
-### Additional Server Configuration
-
-Server startup code in `dotspacemacs/user-config`:
-
-```lisp
-;; Emacs server configuration
-(when (and (fboundp 'server-running-p)
-           (not (server-running-p)))
-  (server-start))
-```
-
-### Using the Emacs Server
-
-#### Starting the Server
-
-```bash
-# Start Emacs in daemon mode (uses default server name)
-emacs --daemon
-
-# Or start with custom server name
-emacs --daemon --server-name="my-server"
-```
-
-#### Connecting to the Server
-
-```bash
-# Open a new frame
-emacsclient -c
-
-# Open a file
-emacsclient -c file.txt
-
-# Open multiple files
-emacsclient -c file1.txt file2.txt
-
-# Open in terminal (no GUI)
-emacsclient -t file.txt
-
-# Connect to specific server
-emacsclient -c --server-name="my-server"
-```
-
-### Server Key Bindings in Spacemacs
-
-| Key Binding | Action |
-|-------------|--------|
-| `SPC q s` | Save buffers and kill server |
-| `SPC q S` | Kill server without saving |
-| `M-x server-start` | Start server manually |
-| `M-x server-stop` | Stop server manually |
-| `M-x server-running-p` | Check if server is running |
-
-### Server Benefits
-
-- **Faster startup**: Connect to existing Emacs instance
-- **Shared state**: All clients share the same buffers and state
-- **Resource efficiency**: Single Emacs process for multiple clients
-- **Persistent sessions**: Keep Emacs running between terminal sessions
-
-### Troubleshooting Server Issues
-
-#### Server Not Starting
-
-```bash
-# Check if server is running
-emacsclient --eval "(server-running-p)"
-
-# Check for existing server processes
-ps aux | grep emacs
-
-# Check server socket (default location)
-ls -la /tmp/emacs*
-```
-
-#### Connection Refused
-
-```bash
-# Check server status
-emacsclient --eval "(server-running-p)"
-
-# Start server manually
-emacs --daemon
-
-# Check server socket
-ls -la /tmp/emacs*
-```
-
-#### Multiple Server Instances
-
-```bash
-# Kill all Emacs processes
-pkill -f emacs
-
-# Start fresh server
-emacs --daemon
-```
-
-### Default Server Configuration
-
-The server uses Emacs defaults:
-- **Socket location**: `/tmp/emacs[UID]/server` (or `~/.emacs.d/server` if available)
-- **Server name**: Default (no custom name)
-- **Protocol**: Unix domain socket (faster than TCP)
-- **Authentication**: File-based (automatic)
-
-## Additional Resources
-
-- [The Silver Searcher (ag) Documentation](https://github.com/ggreer/the_silver_searcher)
-- [ripgrep (rg) Documentation](https://github.com/BurntSushi/ripgrep)
-- [The Platinum Searcher (pt) Documentation](https://github.com/monochromegane/the_platinum_searcher)
-- [ack Documentation](https://beyondgrep.com/)
-- [vterm Documentation](https://github.com/akermu/emacs-libvterm)
-- [libvterm Documentation](https://github.com/neovim/libvterm)
-- [Spacemacs Documentation](https://develop.spacemacs.org/)
-
-## Maintenance
-
-### Updating Tools
-
-```bash
-# Update ag
-sudo apt update && sudo apt upgrade silversearcher-ag
-
-# Update rg (snap)
-sudo snap refresh ripgrep
-
-# Update ack
-sudo apt update && sudo apt upgrade ack
-
-# Update pt (manual)
-# Download latest release from GitHub and follow installation steps
-```
-
-### Uninstalling Tools
-
-```bash
-# Remove ag
-sudo apt remove silversearcher-ag
-
-# Remove rg (snap)
-sudo snap remove ripgrep
-
-# Remove ack
-sudo apt remove ack
-
-# Remove pt
-sudo rm /usr/local/bin/pt
+myemacs/
+├── .spacemacs               # ★ Canonical Spacemacs config (single source of truth)
+├── .gitignore               # Keeps packages, caches & secrets out of git
+├── deploy-spacemacs.sh      # Smart deploy: backup + report + install config
+├── deploy-mermaid.sh        # Installs ./mermaid/ assets (Markdown preview)
+├── setup.sh                 # Install deps + run both deployers (macOS & Ubuntu)
+├── setup-dev-env.sh         # Install uv tools & LSP servers for development
+├── add-project.sh           # Add current dir to Projectile known projects
+├── go-to-project.sh         # Quick Projectile navigation helper
+├── install-tree-sitter-grammars.sh
+├── install_30.2.sh          # Emacs 30.2 bootstrap helper
+├── mermaid/                 # Markdown preview: pandoc wrapper, CSS, mermaid.js
+│   └── preview-base.html    #   column-width & font-size knobs
+├── shortcuts/               # Trilingual Spacemacs cheat-sheet (self-contained)
+├── sql-setup-guide.md       # Secure SQL password storage (authinfo / GPG)
+├── AZURE-SQL-SETUP.md       # Azure SQL Server + Spacemacs setup guide
+├── SPACEMACS-SETUP.md       # Search-tool installation & config guide
+├── DEBUG.md                 # SQL-connection debugging walkthrough
+├── AGENT.md                 # Agent/editor guidelines for this config
+└── README.md                # This file
 ```
 
 ---
 
-**Note**: This guide was tested on Ubuntu 24.04 LTS. For other distributions, package names and installation methods may vary. Always refer to your distribution's package manager documentation for the most accurate installation instructions.
+## 🚀 Quick start
+
+### 1. Install Spacemacs
+Follow the [official Spacemacs install](https://github.com/syl20bnr/spacemacs), or
+use the bundled helpers. Requires Emacs ≥ 30 for best tree-sitter support.
+
+### 2. Deploy the configuration
+```bash
+# Clone
+git clone https://github.com/jacobcui/myemacs.git
+cd myemacs
+
+# Install + deploy everything (macOS or Ubuntu/Debian)
+./setup.sh
+
+# ...or deploy pieces individually
+./deploy-spacemacs.sh       # installs ./.spacemacs → ~/.spacemacs
+./deploy-mermaid.sh         # installs ./mermaid/ → ~/.emacs.d/mermaid/
+```
+
+### 3. First launch
+1. Start Emacs — Spacemacs installs packages on first run.
+2. Reload config with `SPC f e R`.
+3. Install the **"Symbols Nerd Font Mono"** font for modeline icons:
+   `M-x nerd-icons-install-fonts`, then restart.
+
+### 4. Per-machine settings
+Anything machine-local (absolute paths, fonts, host-specific helpers) belongs in
+`~/.spacemacs.local` — it's auto-loaded at the end of `user-config` and survives
+every deploy. Never hand-edit `~/.spacemacs`; it's a managed copy.
+
+---
+
+## 🔐 Credentials & security
+
+This repository contains **no credentials, tokens, or secrets**. Real passwords and
+API tokens are read at runtime from your local `~/.authinfo` (optionally `.gpg`
+-encrypted), never committed:
+
+- **SQL** passwords → `~/.authinfo` via `auth-source-search`.
+- **Jira** API token → `~/.authinfo` (`machine <your-site>.atlassian.net`).
+- Insecure password managers, `.env` files, or hardcoded secrets are avoided.
+
+See [`sql-setup-guide.md`](sql-setup-guide.md) and
+[`AZURE-SQL-SETUP.md`](AZURE-SQL-SETUP.md) for the recommended credential setup.
+If you fork or share this config, be sure to keep real secrets out of `git`.
+
+---
+
+## 🧰 Requirements
+
+- **Emacs** ≥ 30 (tree-sitter grammars via `install-tree-sitter-grammars.sh`)
+- **Git** with SSH auth (GitHub / Azure DevOps / GitLab / Bitbucket) for blame & push
+- **pandoc** + (optional) **mermaid-cli** for Markdown preview
+- **ripgrep** / **silversearcher-ag** for fast search
+- macOS (Homebrew) or Ubuntu/Debian supported
+
+---
+
+## 📚 Documentation
+
+| Guide | What it covers |
+|-------|----------------|
+| [SPACEMACS-SETUP.md](SPACEMACS-SETUP.md) | Search tools (ag/rg/pt/ack), vterm, server mode |
+| [sql-setup-guide.md](sql-setup-guide.md) | Secure SQL password storage (authinfo / GPG) |
+| [AZURE-SQL-SETUP.md](AZURE-SQL-SETUP.md) | Azure SQL Server connections in Spacemacs |
+| [DEBUG.md](DEBUG.md) | Step-by-step SQL-connection debugging |
+| [shortcuts/README.md](shortcuts/README.md) | Editing the trilingual cheat-sheet |
+| [mermaid/README.md](mermaid/README.md) | Tuning the Markdown-preview page |
+| [AGENT.md](AGENT.md) | Editing guidelines for this config |
+
+---
+
+## 🤝 Contributing
+
+Contributions, issues, and feature requests are welcome! This is a personal config,
+but the deploy scripts and Markdown-preview / shortcuts tooling are general enough
+to be useful to others.
+
+- Open an [issue](https://github.com/jacobcui/myemacs/issues) for bugs or ideas.
+- Fork and send a pull request for improvements.
+- If you adapt this for your own machines, keep secrets out of the repo and lean on
+  `~/.spacemacs.local` for machine-specific tweaks.
+
+---
+
+## 📄 License
+
+MIT © Jacob Cui
+
+---
+
+*Built with Spacemacs. Keywords: spacemacs config, emacs dotfiles, doom, evil mode,
+vim bindings, LSP, language server, pyright, typescript, vue, jira in emacs, magit,
+org-mode, mermaid markdown preview, treemacs, projectile.*

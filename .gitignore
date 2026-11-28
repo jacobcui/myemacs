@@ -1,0 +1,45 @@
+# ---- Secrets / personal notes ----
+# notes.org held personal / confidential notes — never commit it.
+# Keep any real credentials out of the repo: use ~/.authinfo (see docs).
+notes.org
+*.authinfo
+*.authinfo.gpg
+*.bak
+*.bak.*
+*.bundle
+
+# ---- Emacs runtime state (regenerated on every machine) ----
+# Installed packages, compiled files, caches. None of this belongs in git —
+# Spacemacs installs packages on first launch.
+.emacs.d/elpa/
+.emacs.d/.cache/
+.emacs.d/server/
+.emacs.d/auto-save-list/
+.emacs.d/recentf
+.emacs.d/places
+.elpa/
+*.elc
+
+# ---- Local machine config (never shared) ----
+# Machine-local Spacemacs settings live here; deploys never touch it.
+.spacemacs.local
+
+# ---- Python / uv ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ---- Node ----
+node_modules/
+dist/
+
+# ---- Editor / OS cruft ----
+.DS_Store
+Thumbs.db
+*.swp
+*~
