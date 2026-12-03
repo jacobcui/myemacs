@@ -86,7 +86,32 @@ cleanup() {
 trap cleanup EXIT
 cat > "$TMP"
 
-args=(--standalone --from=markdown --to=html --highlight-style=pygments)
+# --embed-resources inlines every local image as a base64 data: URI.
+#
+# This is REQUIRED, not cosmetic.  markdown-preview feeds the buffer to us on
+# stdin and then calls browse-url-of-buffer, which writes our stdout to a
+# throwaway file in $TMPDIR before handing it to the browser.  A relative
+# <img src="images/01-home.png"> therefore gets resolved against $TMPDIR, not
+# against the .md file, and every screenshot silently fails to load.
+#
+# We cannot fix this by changing directories: the child's cwd is already the
+# buffer's default-directory, so pandoc *does* find each image - it just emits
+# a relative path that stops being valid the moment the HTML is relocated.
+# Inlining makes the page self-contained and location-independent.
+#
+# Same file:// constraint that forces mermaid.js to be inlined in
+# mermaid-header.html below: a file:// page cannot pull in file:// subresources.
+args=(--standalone --from=markdown --to=html --embed-resources)
+
+# --highlight-style was renamed in pandoc 3.5 and the old spelling now prints a
+# deprecation warning on stderr on every preview.  Probe the version so an older
+# pandoc still renders instead of failing on an unknown flag.
+PANDOC_VERSION="$(pandoc --version 2>/dev/null | awk '/^pandoc /{print $2; exit}')"
+if [ -n "$PANDOC_VERSION" ] && [ "$(printf '3.5\n%s\n' "$PANDOC_VERSION" | sort -V | head -1)" = "3.5" ]; then
+  args+=(--syntax-highlighting=pygments)
+else
+  args+=(--highlight-style=pygments)
+fi
 
 # Always applied. Guarded so a missing file degrades to pandoc's default
 # styling instead of failing the whole preview.
