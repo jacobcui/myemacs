@@ -54,6 +54,8 @@ This function should only modify configuration layer settings."
      ;; Claude Code IDE (local checkout ~/projects/claude-code-ide.el).
      ;; Provides the user-reserved SPC o c prefix and its transient menu.
      claude-code
+     ;; Email: Gnus + nnimap (configured from ~/.env in user-config below).
+     gnus
      git
      helm
      lsp
@@ -2589,6 +2591,322 @@ set first, bug-reference's own VC/Gnus auto-setup is skipped."
     (with-current-buffer buf
       (when (derived-mode-p 'org-mode)
         (my/jira-enable-link-mode))))
+
+  ;; ===== Mail: Gnus over IMAP, configured from ~/.env =================
+  ;; The account lives in ~/.env (MAIL_* variables) on each machine, so no
+  ;; secret is committed here.  Gnus + nnimap + smtpmail ship with Emacs:
+  ;; unlike the mu4e/notmuch layers this needs no `mu', `mbsync' or
+  ;; `notmuch' binary, and no root to install one.
+  ;;
+  ;;   SPC o e e   Gnus group buffer        SPC o e i   INBOX
+  ;;   SPC o e c   compose a message        SPC o e s   search all mail
+  ;;   SPC o e a   Archive                  SPC o e t   Trash
+  ;;   SPC o e d   Drafts                   SPC o e m   move article
+  ;;
+  ;; In a summary buffer: RET read, r reply, R reply-all, f forward,
+  ;; B m move to a mailbox, B DEL delete (nnimap expunges when you leave
+  ;; the group), C-c C-a attach a file.  Search uses IMAP search syntax,
+  ;; e.g. from:jacob subject:invoice since:2026-11-01; M-x
+  ;; gnus-group-read-ephemeral-search-group searches any selection of
+  ;; groups instead (e.g. after marking them).
+  ;;
+  ;; After editing ~/.env run M-x my/mail-setup (or SPC f e R) to re-read
+  ;; it; the password is copied to ~/.emacs.d/.cache/mail-authinfo (0600)
+  ;; so ~/.env stays the single source of truth.  Keep ~/.env at mode 600.
+  (defgroup my-mail nil
+    "Email account read from ~/.env (MAIL_* variables)."
+    :group 'mail)
+
+  (defcustom my/mail-env-file (expand-file-name "~/.env")
+    "File holding the MAIL_* account settings, one KEY=VALUE per line.
+It may use `export', quotes and `#' comments like a shell dotfile.
+Read at startup and by `my/mail-setup'; never written by Emacs."
+    :type 'file
+    :group 'my-mail)
+
+  (defcustom my/mail-authinfo-file
+    (expand-file-name "~/.emacs.d/.cache/mail-authinfo")
+    "auth-source file generated from `my/mail-env-file' (mode 0600).
+Kept out of this repo and out of ~/.authinfo so the generated mail
+credentials cannot leak into git or clash with the Jira entry."
+    :type 'file
+    :group 'my-mail)
+
+  (defcustom my/mail-server-name "cloudrevel"
+    "Gnus server name for the IMAP account.
+It is the `NAME' in `nnimap+NAME:INBOX'; changing it later renames all
+local group references, so set it once."
+    :type 'string
+    :group 'my-mail)
+
+  (defcustom my/mail-search-mailboxes
+    '("INBOX" "INBOX.Archive" "INBOX.Sent" "INBOX.Drafts")
+    "Mailboxes searched by `my/mail-search', using server mailbox names.
+Trash and Junk are excluded on purpose; search any other selection of
+groups with `gnus-group-read-ephemeral-search-group'."
+    :type '(repeat string)
+    :group 'my-mail)
+
+  (defcustom my/mail-move-targets
+    '("INBOX" "INBOX.Archive" "INBOX.Sent" "INBOX.Drafts"
+      "INBOX.Trash" "INBOX.Junk")
+    "Mailboxes offered by `my/mail-move-to', using server mailbox names."
+    :type '(repeat string)
+    :group 'my-mail)
+
+  (defun my/mail--unquote (value)
+    "Strip matching quotes or a trailing comment from VALUE."
+    (cond
+     ((string-prefix-p "\"" value)
+      (or (and (string-match "\\`\"\\(.*?\\)\"" value)
+               (match-string 1 value))
+          value))
+     ((string-prefix-p "'" value)
+      (or (and (string-match "\\`'\\(.*?\\)'" value)
+               (match-string 1 value))
+          value))
+     (t (string-trim (replace-regexp-in-string "[ \t]+#.*\\'" "" value)))))
+
+  (defun my/mail--read-env (file)
+    "Parse FILE and return its MAIL_* settings as an alist.
+Handles `export KEY=VALUE', single/double quotes and `#' comments."
+    (let (settings)
+      (when (file-readable-p file)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (goto-char (point-min))
+          (while (re-search-forward
+                  (concat "^[ \t]*\\(?:export[ \t]+\\)?"
+                          "\\(MAIL_[A-Za-z0-9_]+\\)[ \t]*=[ \t]*\\(.*\\)$")
+                  nil t)
+            (let ((key (match-string 1))
+                  (value (my/mail--unquote (string-trim (match-string 2)))))
+              (unless (string-empty-p value)
+                (push (cons key value) settings))))))
+      (nreverse settings)))
+
+  (defun my/mail-setting (env &rest keys)
+    "Return the first non-empty value for KEYS in ENV, an alist."
+    (seq-some (lambda (key)
+                (let ((value (cdr (assoc key env))))
+                  (and value (not (string-empty-p value)) value)))
+              keys))
+
+  (defvar my/mail-settings nil
+    "Alist describing the active mail account, or nil when ~/.env has none.")
+
+  (defun my/mail--netrc-quote (string)
+    "Quote STRING for a netrc password field."
+    (concat "\"" (replace-regexp-in-string "[\\\\\"]" "\\\\\\&" string) "\""))
+
+  (defun my/mail--write-authinfo (settings)
+    "Write SETTINGS to `my/mail-authinfo-file' when its content changed.
+The file gets mode 0600; it is only written when needed, so a reload
+does not rewrite it on every startup."
+    (let* ((user (alist-get 'user settings))
+           (password (my/mail--netrc-quote (alist-get 'password settings)))
+           (content
+            (concat
+             "# Generated by my/mail-setup from "
+             (abbreviate-file-name my/mail-env-file)
+             " -- do not edit; run M-x my/mail-setup instead.\n"
+             (format "machine %s login %s password %s port %d\n"
+                     (alist-get 'host settings) user password
+                     (alist-get 'imap-port settings))
+             (format "machine %s login %s password %s port %d\n"
+                     (alist-get 'smtp-host settings) user password
+                     (alist-get 'smtp-port settings)))))
+      (unless (and (file-exists-p my/mail-authinfo-file)
+                   (string= content
+                            (with-temp-buffer
+                              (insert-file-contents my/mail-authinfo-file)
+                              (buffer-string))))
+        (make-directory (file-name-directory my/mail-authinfo-file) t)
+        (let ((coding-system-for-write 'utf-8-unix))
+          (write-region content nil my/mail-authinfo-file nil 'silent))
+        (set-file-modes my/mail-authinfo-file #o600))))
+
+  (defun my/mail--stream-type (port)
+    "Return the connection type for a mail PORT."
+    (cond ((= port 465) 'ssl)
+          ((= port 993) 'ssl)
+          ((= port 143) 'starttls)
+          ((= port 587) 'starttls)
+          (t 'plain)))
+
+  (defun my/mail--apply ()
+    "Apply `my/mail-settings' to Gnus, message, smtpmail and auth-source."
+    (require 'auth-source)
+    (let* ((settings my/mail-settings)
+           (host (alist-get 'host settings))
+           (user (alist-get 'user settings))
+           (imap-port (alist-get 'imap-port settings))
+           (smtp-host (alist-get 'smtp-host settings))
+           (smtp-port (alist-get 'smtp-port settings))
+           (method (list 'nnimap my/mail-server-name
+                         (list 'nnimap-address host)
+                         (list 'nnimap-server-port imap-port)
+                         (list 'nnimap-stream (my/mail--stream-type imap-port))
+                         (list 'nnimap-user user)
+                         (list 'nnimap-list-patterns '("INBOX" "INBOX.*"))
+                         (list 'nnimap-expunge 'on-exit))))
+      (setq gnus-secondary-select-methods (list method)
+            gnus-select-method '(nnnil "")
+            gnus-message-archive-method method
+            gnus-message-archive-group "INBOX.Sent"
+            gnus-posting-styles
+            `((".*" (name ,(alist-get 'full-name settings))
+                    (address ,(alist-get 'address settings))))
+            gnus-always-read-dribble-file t
+            ;; Subscribe mailboxes found on the server automatically (the
+            ;; account has no news spool); 1000 avoids the "how many
+            ;; articles" prompt on big mailboxes / first sync.
+            gnus-check-new-newsgroups t
+            gnus-subscribe-newsgroup-method 'gnus-subscribe-alphabetically
+            gnus-large-newsgroup 1000
+            mm-text-html-renderer 'shr
+            message-send-mail-function 'smtpmail-send-it
+            send-mail-function 'smtpmail-send-it
+            smtpmail-smtp-server smtp-host
+            smtpmail-smtp-service smtp-port
+            smtpmail-smtp-user user
+            smtpmail-stream-type (my/mail--stream-type smtp-port)
+            smtpmail-debug-info nil
+            user-mail-address (alist-get 'address settings)
+            user-full-name (alist-get 'full-name settings)
+            auth-sources (cons my/mail-authinfo-file
+                               (delete my/mail-authinfo-file auth-sources))
+            auth-source-save-behavior nil)))
+
+  (defun my/mail-setup ()
+    "Read ~/.env and (re)configure Gnus, smtpmail and auth-source.
+Runs at startup and is safe to call again after editing ~/.env."
+    (interactive)
+    (let* ((env (my/mail--read-env my/mail-env-file))
+           (address (my/mail-setting env "MAIL_ADDRESS" "MAIL_USERNAME"
+                                     "MAIL_USERNAE"))
+           (user (my/mail-setting env "MAIL_USERNAME" "MAIL_USERNAE"
+                                  "MAIL_ADDRESS"))
+           (password (my/mail-setting env "MAIL_PASSWORD"))
+           (host (my/mail-setting env "MAIL_INCOMING_SERVER"
+                                  "MAIL_OUTGOING_SERVER"))
+           (smtp-host (my/mail-setting env "MAIL_OUTGOING_SERVER"
+                                       "MAIL_INCOMING_SERVER"))
+           (imap-port (string-to-number
+                       (or (my/mail-setting env "MAIL_IMAP_PORT") "993")))
+           (smtp-port (string-to-number
+                       (or (my/mail-setting env "MAIL_SMTP_PORT") "465")))
+           (full-name (my/mail-setting env "MAIL_FULL_NAME")))
+      (cond
+       ((not (and address user password host smtp-host))
+        (setq my/mail-settings nil)
+        (when (file-exists-p my/mail-env-file)
+          (message "Mail: %s lacks MAIL_ADDRESS/MAIL_USERNAME/MAIL_PASSWORD/MAIL_INCOMING_SERVER; mail disabled."
+                   (abbreviate-file-name my/mail-env-file))))
+       (t
+        (setq my/mail-settings
+              (list (cons 'address address)
+                    (cons 'user user)
+                    (cons 'password password)
+                    (cons 'host host)
+                    (cons 'smtp-host smtp-host)
+                    (cons 'imap-port imap-port)
+                    (cons 'smtp-port smtp-port)
+                    (cons 'full-name
+                          (or full-name
+                              (and (string-match "\\`\\([^@]+\\)@" address)
+                                   (capitalize (match-string 1 address)))
+                              (capitalize user-login-name)))))
+        (my/mail--write-authinfo my/mail-settings)
+        (my/mail--apply)
+        (let ((modes (ignore-errors (file-modes my/mail-env-file))))
+          (when (and modes (not (zerop (logand modes #o077))))
+            (message "Mail: warning: %s is readable by other users; run `chmod 600 %s'."
+                     (abbreviate-file-name my/mail-env-file)
+                     (abbreviate-file-name my/mail-env-file))))
+        (message "Mail: %s via %s (IMAP %d, SMTP %d)"
+                 address host imap-port smtp-port)))))
+
+  (defun my/mail--group (mailbox)
+    "Return the Gnus group name for MAILBOX on `my/mail-server-name'."
+    (format "nnimap+%s:%s" my/mail-server-name mailbox))
+
+  (defun my/mail-open (mailbox)
+    "Open MAILBOX (an IMAP mailbox name such as \"INBOX\") in Gnus."
+    (interactive "sMailbox (INBOX, INBOX.Sent, ...): ")
+    (require 'gnus)
+    (unless (gnus-alive-p) (gnus))
+    (with-current-buffer gnus-group-buffer
+      (gnus-group-read-group t t (my/mail--group mailbox))))
+
+  (defun my/mail-open-inbox ()
+    "Open the INBOX in Gnus."
+    (interactive)
+    (my/mail-open "INBOX"))
+
+  (defun my/mail-open-archive ()
+    "Open the Archive mailbox in Gnus."
+    (interactive)
+    (my/mail-open "INBOX.Archive"))
+
+  (defun my/mail-open-trash ()
+    "Open the Trash mailbox in Gnus."
+    (interactive)
+    (my/mail-open "INBOX.Trash"))
+
+  (defun my/mail-open-drafts ()
+    "Open the Drafts mailbox in Gnus."
+    (interactive)
+    (my/mail-open "INBOX.Drafts"))
+
+  (defun my/mail-compose ()
+    "Compose a new message from the configured account.
+Starts Gnus first when needed, so the sent copy is archived in Sent."
+    (interactive)
+    (require 'gnus-msg)
+    (unless (gnus-alive-p) (gnus))
+    (gnus-msg-mail))
+
+  (defun my/mail-search (query)
+    "Search the account server-side with QUERY and show the matches.
+QUERY uses IMAP search syntax, e.g.
+  from:jacob subject:invoice since:2026-11-01"
+    (interactive (list (read-string "Search mail (e.g. from:jacob subject:invoice): ")))
+    (when (string-empty-p query)
+      (user-error "Empty search"))
+    (require 'gnus)
+    (unless (gnus-alive-p) (gnus))
+    (with-current-buffer gnus-group-buffer
+      (gnus-group-read-ephemeral-search-group
+       nil
+       `((search-query-spec . ((query . ,query)))
+         (search-group-spec
+          ;; Gnus server names use a colon (`nnimap:NAME'); only the
+          ;; group prefix uses a plus (`nnimap+NAME:INBOX').
+          . (,(cons (format "nnimap:%s" my/mail-server-name)
+                    (mapcar #'my/mail--group my/mail-search-mailboxes))))))))
+
+  (defun my/mail-move-to (mailbox)
+    "Move the article(s) at point to MAILBOX.
+Only useful from a Gnus summary buffer."
+    (interactive
+     (list (completing-read "Move to mailbox: " my/mail-move-targets)))
+    (gnus-summary-move-article 1 (my/mail--group mailbox)))
+
+  ;; `o' is this config's user prefix (SPC o c claude-code, SPC o j jira,
+  ;; SPC o m magit sections); mail takes SPC o e.
+  (spacemacs/declare-prefix "oe" "email")
+  (spacemacs/set-leader-keys
+    "oee" #'gnus
+    "oei" #'my/mail-open-inbox
+    "oec" #'my/mail-compose
+    "oes" #'my/mail-search
+    "oem" #'my/mail-move-to
+    "oea" #'my/mail-open-archive
+    "oet" #'my/mail-open-trash
+    "oed" #'my/mail-open-drafts)
+
+  (my/mail-setup)
 
   ;; ===== Machine-local overrides =====================================
   ;; Laptop-specific settings (absolute paths, fonts, per-host tweaks,

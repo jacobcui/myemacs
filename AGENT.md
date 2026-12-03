@@ -82,6 +82,43 @@ cache) lives under `~/.emacs.d/.cache` and is never affected by deploys.
 - **Behavior notes**: commands pin the query so every refresh (`?` → `g`/`l`, pagination) keeps the filter; empty prompt input falls back to the sprint/fix version configured in the setup screen (`SPC o j r`); typing a new name in the prompt also updates it for the session; completion is strict (rejects typos) but falls back to free text rather than aborting; name/version lists are cached 10 minutes.
 - **Config knobs** (all in the Customize group `my-jira`, i.e. `SPC o j r`): `my-jira-url`, `my-jira-email`, `my-jira-sprint-boards` (default `'("1726" "1736")`), `my-jira-fix-version-project` (default `"AIE"`), `my-jira-current-sprint`, `my-jira-current-fix-version`, page size `my-jira-issues-max-results` (default 100; per-request cap, Jira Cloud clamps to 100 anyway), and `my-jira-issues-fetch-all-pages` (default `t`; set `nil` to page 100-at-a-time with `?` → `M-n`/`M-p`).  Saving any value re-applies it immediately.
 
+### Mail (Gnus + nnimap, configured from `~/.env`)
+
+- **Client**: Gnus with `nnimap` + `smtpmail` (all built into Emacs). No
+  `mu`, `mbsync`, `notmuch` or other binary is required, so it works on a
+  machine without root; the mu4e/notmuch Spacemacs layers are not used.
+- **Account settings** are read from `~/.env` at startup (keep it at mode
+  600): `MAIL_ADDRESS`, `MAIL_USERNAME` (the typo `MAIL_USERNAE` is also
+  accepted), `MAIL_PASSWORD`, `MAIL_INCOMING_SERVER`, `MAIL_IMAP_PORT`,
+  `MAIL_OUTGOING_SERVER`, `MAIL_SMTP_PORT`; optional `MAIL_FULL_NAME`.
+  `MAIL_POP3_PORT` is ignored (IMAP is used).
+- **Generated credentials**: `~/.emacs.d/.cache/mail-authinfo` (mode 0600,
+  gitignored) is rewritten from `~/.env` only when it changes, so the
+  password stays out of the repo. `~/.authinfo` is left to the Jira entry.
+- **Entry points** (leader prefix `SPC o e`):
+  - `SPC o e e` — Gnus group buffer
+  - `SPC o e i` — INBOX
+  - `SPC o e c` — compose (starts Gnus first so the sent copy is archived)
+  - `SPC o e s` — search all mail server-side
+  - `SPC o e a` / `t` / `d` — Archive / Trash / Drafts
+  - `SPC o e m` — move the current article to a mailbox
+- **Search** uses IMAP SEARCH syntax, e.g.
+  `from:jacob subject:invoice since:2026-11-01`. For an arbitrary selection
+  of groups (e.g. marked ones) use `M-x
+  gnus-group-read-ephemeral-search-group`.
+- **Sending**: `smtpmail` over SSL (port 465) with auth-source credentials;
+  `Gcc` is set to `nnimap+cloudrevel:INBOX.Sent`. Attachments: `C-c C-a` in
+  the message buffer.
+- **Mailboxes** are auto-subscribed from the server on first run
+  (`gnus-check-new-newsgroups t`); folder names are the server's
+  `INBOX.*` names. Deleting an article marks it and nnimap expunges when
+  you leave the group.
+- **After editing `~/.env`**: `M-x my/mail-setup` (or `SPC f e R`) re-reads
+  it; `M-x my/mail-open-inbox` checks the connection.
+- **Code**: the "Mail: Gnus over IMAP" block at the end of
+  `dotspacemacs/user-config` in `.spacemacs` (before the machine-local
+  overrides); the `gnus` layer is enabled in `dotspacemacs-configuration-layers`.
+
 ### SQL Configuration
 
 - **SQL layer**: Enabled for SQL file editing

@@ -60,6 +60,13 @@ A magit-style tabular Jira dashboard (`SPC o j`): board views, **sprint** and
 **fix-version** filters (with real-name completion), pagination, and a
 `customize` setup screen. Credentials come from `~/.authinfo`, not the repo.
 
+### 📬 Email inside Emacs (Gnus + IMAP)
+Read, reply to, search and file mail with **Gnus/nnimap** — nothing to install
+beyond Emacs. Credentials are read from `~/.env` (`MAIL_*`), so no secret is
+committed. `SPC o e i` opens the INBOX, `SPC o e c` composes, and
+`SPC o e s` searches every mailbox server-side. See
+[`AGENT.md`](AGENT.md#mail-gnus--nnimap-configured-from-env).
+
 ### 📝 Markdown preview with live mermaid diagrams
 Press `SPC m p` to render a Markdown buffer as a clean HTML page that renders
 `mermaid` code-fence diagrams in the browser — with per-buffer column-width
@@ -144,17 +151,25 @@ Anything machine-local (absolute paths, fonts, host-specific helpers) belongs in
 `~/.spacemacs.local` — it's auto-loaded at the end of `user-config` and survives
 every deploy. Never hand-edit `~/.spacemacs`; it's a managed copy.
 
+The mail account is the exception: it is read from `~/.env` (`MAIL_*`
+variables, mode 600) so each laptop keeps its own credentials, and a
+`~/.emacs.d/.cache/mail-authinfo` file is generated from it at startup.
+
 ---
 
 ## 🔐 Credentials & security
 
 This repository contains **no credentials, tokens, or secrets**. Real passwords and
-API tokens are read at runtime from your local `~/.authinfo` (optionally `.gpg`
--encrypted), never committed:
+API tokens are read at runtime from local files, never committed:
 
+- **Mail** password → `~/.env` (`MAIL_PASSWORD`); Gnus reads it at startup and
+  regenerates `~/.emacs.d/.cache/mail-authinfo` (0600) from it. Keep `~/.env`
+  at mode 600.
 - **SQL** passwords → `~/.authinfo` via `auth-source-search`.
 - **Jira** API token → `~/.authinfo` (`machine <your-site>.atlassian.net`).
-- Insecure password managers, `.env` files, or hardcoded secrets are avoided.
+
+`~/.env` and the generated authinfo file are outside the repo and are never
+touched by the deploy scripts.
 
 See [`sql-setup-guide.md`](sql-setup-guide.md) and
 [`AZURE-SQL-SETUP.md`](AZURE-SQL-SETUP.md) for the recommended credential setup.
