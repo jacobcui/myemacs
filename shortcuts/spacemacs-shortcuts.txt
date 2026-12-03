@@ -556,6 +556,65 @@ SPC + o + j + D | 某个 board 上的全部 issue | 某個 board 上的全部 is
 SPC + o + j + s | 按 issue key 查看单个 issue | 按 issue key 查看單個 issue | View a single issue by issue key
 SPC + o + j + r | 打开 Jira 设置界面 | 開啟 Jira 設定介面 | Open the Jira settings screen
 SPC + o + j + R | 重新应用 Jira 设置 | 重新應用 Jira 設定 | Reapply the Jira settings
+[邮件 (Gnus) | 郵件 (Gnus) | Mail (Gnus)]
+SPC + o + e + i | 打开 INBOX | 開啟 INBOX | Open INBOX
+SPC + o + e + e | Gnus 组列表 | Gnus 群組列表 | Gnus group buffer
+SPC + o + e + c | 写新邮件 | 寫新郵件 | Compose a message
+SPC + o + e + s | 服务器端搜索全部邮件 | 伺服器端搜尋全部郵件 | Search all mail server-side
+SPC + o + e + a | 打开 Archive | 開啟 Archive | Open Archive
+SPC + o + e + t | 打开 Trash | 開啟 Trash | Open Trash
+SPC + o + e + d | 打开 Drafts | 開啟 Drafts | Open Drafts
+SPC + o + e + m | 把当前邮件移动到别的邮箱 | 把目前郵件移動到別的信箱 | Move the current article to a mailbox
+r / R | 在摘要缓冲区回复 / 全部回复 | 在摘要緩衝區回覆 / 全部回覆 | Reply / reply-all in the summary buffer
+f | 转发当前邮件 | 轉寄目前郵件 | Forward the current article
+C-c C-a | 在写邮件时添加附件 | 在寫郵件時新增附件 | Attach a file while composing
+B + m | 把邮件移动到别的邮箱 | 把郵件移動到別的信箱 | Move the article to another mailbox
+B + DEL | 删除邮件（离开组时 expunge 真正删除） | 刪除郵件（離開群組時 expunge 真正刪除） | Delete (expunged for real when leaving the group)
+
+! 提示：邮件摘要行开头的三列依次是读状态、其他标记、分数；组列表里的 K / Z / U 表示订阅状态 | 提示：郵件摘要列開頭的三欄依次是讀取狀態、其他標記、分數；群組列表裡的 K / Z / U 表示訂閱狀態 | Tip: the three leading summary columns are read status, other marks and score; K / Z / U in the group list show subscription state
+
+[Gnus 第 1 列：读状态 | Gnus 第 1 欄：讀取狀態 | Gnus column 1: read status]
+（空格） | 未读 | 未讀 | Unread
+ticked (!) | ticked：一直显示，留到以后再处理 | ticked：一直顯示，留到以後再處理 | Ticked: always visible, handle later
+? | 休眠：有回复时才出现 | 休眠：有回覆時才出現 | Dormant: only shown when there are follow-ups
+R | 已读 | 已讀 | Read
+O | 旧邮件：之前的会话里已经读过 | 舊郵件：之前的工作階段裡已經讀過 | Old: read in an earlier session
+r | 手动标为已读（按 d） | 手動標為已讀（按 d） | Marked read manually (d)
+E | 可过期：邮件组里允许 Gnus 自动删除 | 可過期：郵件群組裡允許 Gnus 自動刪除 | Expirable: Gnus may delete it in mail groups
+K | 已 kill：不再显示 | 已 kill：不再顯示 | Killed: hidden
+X | 被 kill 文件标为已读 | 被 kill 檔案標為已讀 | Read because of a kill file
+Y | 分数过低，自动标为已读 | 分數過低，自動標為已讀 | Read because the score is too low
+C | 被 catch-up 批量标为已读 | 被 catch-up 批次標為已讀 | Read by catch-up
+G | 已取消（新闻组） | 已取消（新聞群組） | Canceled (newsgroups)
+M | 重复邮件，自动标为已读 | 重複郵件，自動標為已讀 | Duplicate, marked read
+$ | 垃圾邮件标记（spam.el） | 垃圾郵件標記（spam.el） | Spam mark (spam.el)
+
+[Gnus 第 2 列：其他标记 | Gnus 第 2 欄：其他標記 | Gnus column 2: other marks]
+A | 已回复 | 已回覆 | Replied
+F | 已转发 | 已轉寄 | Forwarded
+* | 已缓存到本地 | 已快取到本機 | Cached locally
+S | 已保存 | 已儲存 | Saved
+. | 本次会话第一次见到（unseen） | 本次工作階段第一次見到（unseen） | Unseen before this session
+# | 进程标记：批量命令作用在这些邮件上 | 程序標記：批次命令作用在這些郵件上 | Process mark: batch commands act on these
+（空格） | 这一列没有标记 | 這一欄沒有標記 | No mark in this column
+
+[Gnus 第 3 列与线程 | Gnus 第 3 欄與討論串 | Gnus column 3 and threads]
++ | 分数高于默认值 | 分數高於預設值 | Score above the default
+- | 分数低于默认值 | 分數低於預設值 | Score below the default
+（空格） | 分数等于默认值（平时都是空格） | 分數等於預設值（平時都是空白） | Score equals the default (usually blank)
+├► | 这个线程里还有别的邮件（可折叠） | 這個討論串裡還有別的郵件（可摺疊） | More articles in this thread (collapsible)
+╰► | 线程的最后一条 | 討論串的最後一則 | Last article in the thread
+│ | 线程连接线 | 討論串連接線 | Thread connector
+(8486) | 括号里的数字是邮件大小（字符数） | 括號裡的數字是郵件大小（字元數） | Number in parentheses: message size in characters
+
+[Gnus 组列表 | Gnus 群組列表 | Gnus group buffer]
+K | 组被 kill：默认不显示 | 群組被 kill：預設不顯示 | Killed group: hidden by default
+Z | zombie 组：新组还没订阅 | zombie 群組：新群組還沒訂閱 | Zombie group: new and not subscribed
+U | 未订阅 | 未訂閱 | Unsubscribed
+* | 冒号后、组名前的 *：摘要已经打开 | 冒號後、群組名前的 *：摘要已經開啟 | Star after the colon, before the name: summary is open
+281: | 冒号前的数字是未读邮件数 | 冒號前的數字是未讀郵件數 | Number before the colon: unread articles
+# | 组最前面的 #：已选中这个组 | 群組最前面的 #：已選取這個群組 | # at the start: group selected for batch commands
+
 [Org | Org | Org]
 SPC + a + o + a | 打开 agenda 列表 | 開啟 agenda 列表 | Open the agenda list
 SPC + a + o + o | org-agenda | org-agenda | org-agenda

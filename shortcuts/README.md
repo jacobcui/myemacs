@@ -72,8 +72,11 @@ SPC + f + f | 查找并打开文件 | 尋找並開啟檔案 | Find and open a fi
 ## 内容来源
 
 - `~/.emacs.d` 里 Spacemacs（develop）的默认键位；
-- 本仓库 `./.spacemacs` 里的自定义键位（`SPC o j` Jira、`SPC o c` Claude Code、
-  `SPC o m` magit 菜单、`SPC g B/I/o/O` blamer、`SPC b K`、`SPC t B` 等）；
+- 本仓库 `./.spacemacs` 里的自定义键位（`SPC o e` 邮件 / Gnus、`SPC o j` Jira、
+  `SPC o c` Claude Code、`SPC o m` magit 菜单、`SPC g B/I/o/O` blamer、`SPC b K`、
+  `SPC t B` 等）；
+- **Gnus 邮件标记符号**（摘要行 `O` / `A` / `!` / `.` / `*` / `#`、组列表 `K` / `Z` /
+  `U` 等符号的含义，共四个分区）；
 - **vim / evil 按键**（`Evil 入门`、`Evil 移动`、`Evil 删除 / 修改`、`Evil 文本对象`、
   `Evil 可视模式`、`Evil 搜索 / 替换`、`Evil 寄存器 / 宏 / 跳转`、`Evil 窗口`、
   `Evil Ex 命令`、`Evil 附加按键` 十个分区）；
